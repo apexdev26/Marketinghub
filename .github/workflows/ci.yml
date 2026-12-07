@@ -1,0 +1,64 @@
+# Continuous integration: typecheck, build, migrate a fresh database, seed it, and run every test suite
+# (unit, platform/SEO, security, and the integration suites against the TEST-ONLY mock APIs).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: marketinghub
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/marketinghub
+      APP_URL: http://localhost:3100
+      BASE_URL: http://localhost:3100
+      CRON_SECRET: ci-cron-secret-0123456789abcdef
+      SEED_PASSWORD: Welcome2Hub!
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Write .env (tests read it)
+        run: |
+          echo "ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")" >> .env
+          echo "DATABASE_URL=$DATABASE_URL" >> .env
+          echo "CRON_SECRET=$CRON_SECRET" >> .env
+          echo "APP_URL=$APP_URL" >> .env
+          cat .env | sed 's/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=***/'
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Start app, test instance and mocks
+        run: |
+          set -a; . ./.env; set +a
+          nohup node node_modules/next/dist/bin/next start -p 3100 > app.log 2>&1 &
+          nohup node scripts/mock-google.mjs > mock-google.log 2>&1 &
+          nohup node scripts/mock-meta.mjs > mock-meta.log 2>&1 &
+          nohup node scripts/mock-seo.mjs > mock-seo.log 2>&1 &
+          nohup node scripts/start-google-mock-instance.mjs > test-instance.log 2>&1 &
+          for port in 3100 3101 3197 3198 3199; do
+            for i in $(seq 1 60); do curl -s -o /dev/null "http://localhost:$port/" && break; sleep 1; done
+          done
+      - run: npm test
+      - run: npm run test:integrations
+      - name: Server logs on failure
+        if: failure()
+        run: tail -n 200 app.log test-instance.log mock-*.log

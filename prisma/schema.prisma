@@ -1,0 +1,1737 @@
+// MarketingHub — PostgreSQL schema
+// Every tenant-owned row carries companyId (directly or via its parent) and is
+// indexed on it. Services always filter by the companies a session can access.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum UserRole {
+  SUPER_ADMIN
+  MANAGER
+  MEMBER
+}
+
+enum TaskStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  UNDER_REVIEW
+  REVISION_REQUIRED
+  COMPLETED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum DataSource {
+  API
+  MANUAL
+  ESTIMATE
+}
+
+enum TokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+  TWO_FACTOR_LOGIN
+}
+
+enum IntegrationStatus {
+  NOT_CONFIGURED
+  CONNECTED
+  ERROR
+  EXPIRED
+  DISCONNECTED
+}
+
+enum BacklinkStatus {
+  PROSPECT_IDENTIFIED
+  OUTREACH_PENDING
+  OUTREACH_SENT
+  NEGOTIATION
+  CONTENT_SUBMITTED
+  PUBLISHED
+  VERIFIED
+  REJECTED
+  LOST
+}
+
+enum LinkType {
+  DOFOLLOW
+  NOFOLLOW
+  SPONSORED
+  UGC
+}
+
+enum KeywordStatus {
+  RESEARCH_PENDING
+  APPROVED
+  ASSIGNED
+  IN_PROGRESS
+  RANKING
+  COMPLETED
+}
+
+enum ApprovalStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum SocialPlatform {
+  FACEBOOK
+  INSTAGRAM
+  LINKEDIN
+  X
+  YOUTUBE
+}
+
+enum AdPlatform {
+  META
+  GOOGLE
+}
+
+enum AeoPlatform {
+  CHATGPT
+  GOOGLE_AI_OVERVIEWS
+  GOOGLE_AI_MODE
+  PERPLEXITY
+  CLAUDE
+  COPILOT
+  GEMINI
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_DEADLINE
+  TASK_OVERDUE
+  TASK_COMPLETED
+  TASK_SUBMITTED
+  TASK_APPROVED
+  TASK_REJECTED
+  TASK_COMMENT
+  REVIEW_NEW
+  REVIEW_NEGATIVE
+  RANKING_CHANGE
+  BACKLINK_LOST
+  WEBSITE_ERROR
+  CAMPAIGN_ALERT
+  POST_SUBMITTED
+  POST_APPROVED
+  POST_REJECTED
+  POST_PUBLISHED
+  POST_FAILED
+  COMPETITOR_ALERT
+  AI_SUBMITTED
+  AI_APPROVED
+  AI_REJECTED
+  AEO_CHANGE
+  REPORT_READY
+  SYSTEM
+}
+
+// ─────────────────────── Identity & access ───────────────────────
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  passwordHash       String
+  role               UserRole  @default(MEMBER)
+  fullName           String
+  avatarUrl          String?
+  phone              String?
+  designation        String?
+  department         String?
+  reportingManagerId String?
+  reportingManager   User?     @relation("ReportingLine", fields: [reportingManagerId], references: [id], onDelete: SetNull)
+  directReports      User[]    @relation("ReportingLine")
+  joiningDate        DateTime?
+  isActive           Boolean   @default(true)
+  emailVerifiedAt    DateTime?
+  twoFactorEnabled   Boolean   @default(false)
+  twoFactorSecret    String? // AES-256-GCM encrypted TOTP secret (set while enrolling, kept when enabled)
+  twoFactorEnabledAt DateTime?
+  twoFactorLastStep  Int? // last accepted TOTP time step (replay protection)
+  twoFactorRecovery  String[]  @default([]) // sha256 hashes of unused recovery codes
+  lastLoginAt        DateTime?
+  customRoleId       String?
+  customRole         Role?     @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  sessions                Session[]
+  tokens                  VerificationToken[]
+  companyMemberships      CompanyMember[]
+  projectAssignments      ProjectAssignment[]
+  managedCompanies        Company[]           @relation("CompanyManager")
+  tasksAssigned           Task[]              @relation("TaskAssignee")
+  tasksCreated            Task[]              @relation("TaskCreator")
+  tasksReviewed           Task[]              @relation("TaskReviewer")
+  taskComments            TaskComment[]
+  taskAttachments         TaskAttachment[]
+  taskActivities          TaskActivity[]
+  notifications           Notification[]
+  activityLogs            ActivityLog[]
+  seoPagesAssigned        SeoPage[]           @relation("SeoPageAssignee")
+  keywordsAssigned        Keyword[]           @relation("KeywordAssignee")
+  backlinksAssigned       Backlink[]          @relation("BacklinkAssignee")
+  guestPostsAssigned      GuestPost[]         @relation("GuestPostAssignee")
+  citationsAssigned       Citation[]          @relation("CitationAssignee")
+  reviewsAssigned         Review[]            @relation("ReviewAssignee")
+  reviewResponsesAuthored ReviewResponse[]    @relation("ReviewResponseAuthor")
+  reviewResponsesApproved ReviewResponse[]    @relation("ReviewResponseApprover")
+  socialPostsCreated      SocialPost[]        @relation("SocialPostCreator")
+  socialPostsAssigned     SocialPost[]        @relation("SocialPostAssignee")
+  socialPostsApproved     SocialPost[]        @relation("SocialPostApprover")
+  competitorsCreated      Competitor[]        @relation("CompetitorCreator")
+  backlinkChecks          BacklinkCheck[]     @relation("BacklinkCheckCreator")
+  aiGenerations           AiGeneration[]      @relation("AiCreatedBy")
+  aiApprovals             AiGeneration[]      @relation("AiApprovedBy")
+  reportsCreated          Report[]            @relation("ReportCreator")
+  reportSchedules         ReportSchedule[]    @relation("ReportScheduleCreator")
+
+  @@index([role, isActive])
+  @@index([reportingManagerId])
+}
+
+// Optional fine-grained roles on top of the three built-in roles.
+model Role {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  description String?
+  baseRole    UserRole
+  createdAt   DateTime         @default(now())
+  permissions RolePermission[]
+  users       User[]
+}
+
+model Permission {
+  id          String           @id @default(cuid())
+  key         String           @unique // e.g. "task.approve"
+  description String?
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  granted      Boolean    @default(true)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent  String?
+  ip         String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  type      TokenType
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, type])
+}
+
+// ─────────────────────────── Tenancy ───────────────────────────
+
+model Company {
+  id                  String    @id @default(cuid())
+  name                String
+  slug                String    @unique
+  logoUrl             String?
+  businessCategory    String?
+  website             String?
+  address             String?
+  primaryContact      String?
+  email               String?
+  phone               String?
+  targetCountry       String?
+  targetLocations     String[]
+  marketingObjectives String?
+  brandTerms          String[] // brand names/aliases detected in AI answers (AEO), besides the company name and domains
+  managerId           String?
+  manager             User?     @relation("CompanyManager", fields: [managerId], references: [id], onDelete: SetNull)
+  isActive            Boolean   @default(true)
+  archivedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  members               CompanyMember[]
+  websites              Website[]
+  projects              Project[]
+  tasks                 Task[]
+  integrations          Integration[]
+  competitors           Competitor[]
+  businessProfiles      BusinessProfile[]
+  socialAccounts        SocialAccount[]
+  socialPosts           SocialPost[]
+  analyticsAccounts     AnalyticsAccount[]
+  searchConsoleAccounts SearchConsoleAccount[]
+  adAccounts            AdAccount[]
+  reports               Report[]
+  reportSchedules       ReportSchedule[]
+  aeoPrompts            AeoPrompt[]
+  aiGenerations         AiGeneration[]
+  notifications         Notification[]
+  activityLogs          ActivityLog[]
+  keywords              Keyword[]
+  backlinks             Backlink[]
+  guestPosts            GuestPost[]
+  citations             Citation[]
+  seoPages              SeoPage[]
+  domainSnapshots       DomainSnapshot[]
+  domainKeywords        DomainKeyword[]
+  domainPages           DomainPage[]
+  siteScans             SiteScan[]
+  backlinkChecks        BacklinkCheck[]
+
+  @@index([isActive])
+  @@index([managerId])
+}
+
+model CompanyMember {
+  companyId String
+  userId    String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([companyId, userId])
+  @@index([userId])
+}
+
+model Website {
+  id             String         @id @default(cuid())
+  companyId      String
+  company        Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name           String
+  url            String
+  cms            String?
+  isActive       Boolean        @default(true)
+  auditFrequency AuditFrequency @default(NONE)
+  nextAuditAt    DateTime?
+  maxAuditPages  Int            @default(100)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  projects          Project[]
+  seoPages          SeoPage[]
+  seoAudits         SeoAudit[]
+  keywords          Keyword[]
+  backlinks         Backlink[]
+  competitors       Competitor[]
+  analyticsAccounts SearchConsoleAccount[]
+  ga4Properties     AnalyticsAccount[]
+
+  @@unique([companyId, url])
+  @@index([companyId])
+}
+
+model Project {
+  id                 String        @id @default(cuid())
+  companyId          String
+  company            Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId          String?
+  website            Website?      @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  name               String
+  objectives         String?
+  targetKeywords     String[]
+  targetLocations    String[]
+  startDate          DateTime?
+  deadline           DateTime?
+  budget             Decimal?      @db.Decimal(12, 2)
+  currency           String        @default("USD")
+  status             ProjectStatus @default(PLANNING)
+  performanceTargets String?
+  archivedAt         DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  assignments  ProjectAssignment[]
+  tasks        Task[]
+  activityLogs ActivityLog[]
+  seoPages     SeoPage[]
+  keywords     Keyword[]
+  backlinks    Backlink[]
+  guestPosts   GuestPost[]
+  citations    Citation[]
+
+  @@index([companyId, status])
+  @@index([websiteId])
+}
+
+model ProjectAssignment {
+  projectId String
+  userId    String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+// ──────────────────────────── Tasks ────────────────────────────
+
+model Task {
+  id             String     @id @default(cuid())
+  companyId      String
+  company        Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId      String?
+  project        Project?   @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  title          String
+  description    String?
+  category       String? // e.g. "On-Page SEO", "Backlinks", "Social"
+  status         TaskStatus @default(NOT_STARTED)
+  priority       Priority   @default(MEDIUM)
+  progress       Int        @default(0)
+  assigneeId     String?
+  assignee       User?      @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById    String
+  createdBy      User       @relation("TaskCreator", fields: [createdById], references: [id])
+  reviewerId     String?
+  reviewer       User?      @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  startDate      DateTime?
+  dueDate        DateTime?
+  estimatedHours Float?
+  actualHours    Float?
+  submittedAt    DateTime?
+  completedAt    DateTime?
+  reviewNote     String?
+  sourceType     String? // links a task to an origin record, e.g. "gsc_opportunity"
+  sourceId       String?
+  lastReminderAt DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  comments    TaskComment[]
+  attachments TaskAttachment[]
+  activities  TaskActivity[]
+
+  @@index([companyId, status])
+  @@index([projectId])
+  @@index([assigneeId, status])
+  @@index([dueDate])
+  @@index([companyId, completedAt])
+}
+
+model TaskComment {
+  id         String   @id @default(cuid())
+  taskId     String
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id])
+  body       String
+  isWorkNote Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([taskId])
+}
+
+model TaskAttachment {
+  id           String   @id @default(cuid())
+  taskId       String
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  fileName     String
+  mimeType     String
+  size         Int
+  storageKey   String
+  createdAt    DateTime @default(now())
+
+  @@index([taskId])
+}
+
+model TaskActivity {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  fromValue String?
+  toValue   String?
+  createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
+}
+
+// ───────────────────────── SEO (Phase 2) ─────────────────────────
+
+enum CitationStatus {
+  PENDING
+  SUBMITTED
+  LIVE
+  NEEDS_UPDATE
+  REJECTED
+}
+
+enum AuditFrequency {
+  NONE
+  WEEKLY
+  MONTHLY
+}
+
+model SeoPage {
+  id              String             @id @default(cuid())
+  companyId       String
+  company         Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId       String
+  website         Website            @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  projectId       String?
+  project         Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  url             String
+  pageType        String? // home, service, product, blog, location, contact…
+  title           String?
+  metaDescription String?
+  h1              String?
+  targetKeyword   String?
+  canonicalUrl    String?
+  schemaTypes     String[]
+  assigneeId      String?
+  assignee        User?              @relation("SeoPageAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  status          TaskStatus         @default(NOT_STARTED)
+  priority        Priority           @default(MEDIUM)
+  completedAt     DateTime?
+  notes           String?
+  analysis        Json? // last on-page analysis (live fetch)
+  analyzedAt      DateTime?
+  pageSpeed       Json? // last PageSpeed Insights result
+  pageSpeedAt     DateTime?
+  lastCheckedAt   DateTime?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  checklist       SeoChecklistItem[]
+  keywords        Keyword[]
+
+  @@unique([websiteId, url])
+  @@index([companyId, status])
+}
+
+model SeoChecklistItem {
+  id     String  @id @default(cuid())
+  pageId String
+  page   SeoPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  key    String
+  label  String
+  done   Boolean @default(false)
+  note   String?
+  sort   Int     @default(0)
+
+  @@unique([pageId, key])
+}
+
+model SeoAudit {
+  id            String          @id @default(cuid())
+  websiteId     String
+  website       Website         @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  startedAt     DateTime        @default(now())
+  finishedAt    DateTime?
+  status        String          @default("QUEUED") // QUEUED | RUNNING | COMPLETED | FAILED
+  maxPages      Int             @default(100)
+  pagesCrawled  Int             @default(0)
+  score         Int?
+  summary       Json? // issue counts by type, robots/sitemap/pagespeed results
+  error         String?
+  triggeredById String?
+  scheduled     Boolean         @default(false)
+  source        DataSource      @default(API)
+  issues        SeoAuditIssue[]
+  pages         SeoAuditPage[]
+
+  @@index([websiteId, startedAt])
+}
+
+model SeoAuditIssue {
+  id       String   @id @default(cuid())
+  auditId  String
+  audit    SeoAudit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  type     String
+  severity String // error | warning | notice
+  url      String
+  detail   String?
+
+  @@index([auditId, type])
+}
+
+model SeoAuditPage {
+  id               String   @id @default(cuid())
+  auditId          String
+  audit            SeoAudit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  url              String
+  statusCode       Int?
+  redirectTo       String?
+  depth            Int      @default(0)
+  loadMs           Int?
+  title            String?
+  metaDescription  String?
+  h1Count          Int?
+  wordCount        Int?
+  canonical        String?
+  noindex          Boolean  @default(false)
+  imagesMissingAlt Int?
+  internalLinks    Int?
+  externalLinks    Int?
+
+  @@index([auditId])
+}
+
+model Keyword {
+  id               String           @id @default(cuid())
+  companyId        String
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId        String?
+  website          Website?         @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  projectId        String?
+  project          Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  pageId           String?
+  page             SeoPage?         @relation(fields: [pageId], references: [id], onDelete: SetNull)
+  keyword          String
+  location         String           @default("")
+  language         String           @default("en")
+  searchVolume     Int?
+  difficulty       Int?
+  cpc              Decimal?         @db.Decimal(10, 2)
+  intent           String?
+  competition      Float?
+  group            String?
+  targetUrl        String?
+  status           KeywordStatus    @default(RESEARCH_PENDING)
+  assigneeId       String?
+  assignee         User?            @relation("KeywordAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  source           DataSource       @default(MANUAL) // provenance of volume/difficulty/CPC
+  metricsProvider  String?
+  metricsUpdatedAt DateTime?
+  currentPosition  Float?
+  previousPosition Float?
+  bestPosition     Float?
+  rankedUrl        String?
+  rankCheckedAt    DateTime?
+  rankSource       DataSource?
+  notes            String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  rankings         KeywordRanking[]
+  competitorRanks  CompetitorRank[]
+
+  @@unique([companyId, websiteId, keyword, location])
+  // + partial unique index "Keyword_company_keyword_location_no_website_key" (WHERE websiteId IS NULL),
+  //   created in migration 20261126150000 — Prisma can't model it; remove any generated DROP of it from new migrations.
+  @@index([companyId, status])
+  @@index([projectId])
+}
+
+model KeywordRanking {
+  id        String     @id @default(cuid())
+  keywordId String
+  keyword   Keyword    @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  date      DateTime   @db.Date
+  position  Float?
+  url       String?
+  source    DataSource @default(API)
+  provider  String?
+
+  @@unique([keywordId, date])
+}
+
+model Backlink {
+  id              String         @id @default(cuid())
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId       String?
+  website         Website?       @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  projectId       String?
+  project         Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  campaignType    String? // guest post, directory, citation, bookmarking, forum, outreach…
+  sourceUrl       String
+  refDomain       String         @default("")
+  destinationUrl  String
+  anchorText      String?
+  authority       Int?
+  authorityMetric String? // "DR (Ahrefs)", "DA (Moz)", "AS (Semrush)"
+  linkType        LinkType       @default(DOFOLLOW)
+  status          BacklinkStatus @default(PROSPECT_IDENTIFIED)
+  submittedAt     DateTime?
+  publishedAt     DateTime?
+  verifiedAt      DateTime?
+  lostAt          DateTime? // when verification found the link gone (reports count losses by this date)
+  lastCheckedAt   DateTime?
+  checkResult     String? // LINK_FOUND | LINK_MISSING | HTTP_<code> | ERROR
+  cost            Decimal?       @db.Decimal(10, 2)
+  assigneeId      String?
+  assignee        User?          @relation("BacklinkAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  notes           String?
+  screenshotKey   String?
+  source          DataSource     @default(MANUAL)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([companyId, sourceUrl, destinationUrl])
+  @@index([companyId, status])
+  @@index([companyId, refDomain])
+  @@index([companyId, updatedAt])
+}
+
+model GuestPostSite {
+  id              String      @id @default(cuid())
+  domain          String      @unique
+  niche           String?
+  category        String?
+  authority       Int?
+  authorityMetric String?
+  metricsSource   DataSource  @default(MANUAL)
+  trafficEstimate Int? // always an estimate — labelled in the UI
+  contactName     String?
+  contactEmail    String?
+  contactUrl      String?
+  cost            Decimal?    @db.Decimal(10, 2)
+  linkType        LinkType    @default(DOFOLLOW)
+  isActive        Boolean     @default(true)
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  posts           GuestPost[]
+}
+
+model GuestPost {
+  id            String         @id @default(cuid())
+  companyId     String
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId     String?
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  siteId        String
+  site          GuestPostSite  @relation(fields: [siteId], references: [id])
+  title         String?
+  targetUrl     String?
+  anchorText    String?
+  contentUrl    String? // link to the draft document
+  status        BacklinkStatus @default(OUTREACH_PENDING)
+  outreachAt    DateTime?
+  submittedAt   DateTime?
+  publishedUrl  String?
+  publishedAt   DateTime?
+  verifiedAt    DateTime?
+  lostAt        DateTime?
+  lastCheckedAt DateTime?
+  checkResult   String?
+  cost          Decimal?       @db.Decimal(10, 2)
+  assigneeId    String?
+  assignee      User?          @relation("GuestPostAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([companyId, status])
+}
+
+model Citation {
+  id            String         @id @default(cuid())
+  companyId     String
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId     String?
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  directory     String
+  directoryUrl  String?
+  category      String?
+  listingUrl    String?
+  status        CitationStatus @default(PENDING)
+  napConsistent Boolean?
+  authority     Int?
+  cost          Decimal?       @db.Decimal(10, 2)
+  submittedAt   DateTime?
+  liveAt        DateTime?
+  assigneeId    String?
+  assignee      User?          @relation("CitationAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@unique([companyId, directory])
+  @@index([companyId, status])
+}
+
+// ───────────────────────── AEO (Phase 6) ─────────────────────────
+
+/**
+ * A question people ask AI answer engines, tracked per company. Each check stores what an engine actually answered;
+ * brand/competitor mentions and citations are detected by exact matching on that answer (measured, not estimated).
+ */
+model AeoPrompt {
+  id            String        @id @default(cuid())
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId     String?
+  prompt        String
+  topic         String?
+  platforms     AeoPlatform[] // engines to check (API-capable ones are checked automatically)
+  origin        String        @default("manual") // manual | search_console | ai_suggested | keywords
+  isActive      Boolean       @default(true)
+  location      String? // DataForSEO location for Google AI Overviews / AI Mode ("" = provider default)
+  notes         String?
+  createdById   String?
+  lastCheckedAt DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  results       AeoResult[]
+
+  @@unique([companyId, prompt])
+  @@index([companyId, isActive])
+}
+
+model AeoResult {
+  id                   String      @id @default(cuid())
+  promptId             String
+  prompt               AeoPrompt   @relation(fields: [promptId], references: [id], onDelete: Cascade)
+  platform             AeoPlatform
+  checkedAt            DateTime    @default(now())
+  answered             Boolean     @default(true) // false = engine showed no answer (e.g. no AI Overview for this query)
+  brandMentioned       Boolean
+  brandMentions        Int         @default(0)
+  brandFirstAt         Int? // character offset of the first brand mention (earlier = more prominent)
+  cited                Boolean // one of the company's domains is among the cited sources
+  citationUrls         String[]
+  citedDomains         String[]
+  competitorsMentioned String[] // competitor ids
+  competitorsCited     String[] // competitor ids
+  answer               String? // full answer text as returned (≤ 20k chars)
+  answerExcerpt        String?
+  citations            Json? // [{ url, title }]
+  provider             String? // "OpenAI API (gpt-…) + web search", "DataForSEO", "Manual entry"
+  model                String?
+  error                String?
+  source               DataSource
+  recordedById         String?
+
+  @@index([promptId, platform, checkedAt])
+}
+
+// ───────────────────── Competitors (Phase 5) ─────────────────────
+
+// ─────────────────── Competitor intelligence (Phase 5) ───────────────────
+// Domain-keyed research tables (DomainSnapshot / DomainKeyword / DomainPage / SiteScan / BacklinkCheck) hold data for
+// competitors AND the company's own sites, so "you vs them" comparisons read one shape. Every row carries its provider
+// and DataSource: third-party traffic figures are ESTIMATE, never presented as measured.
+
+model Competitor {
+  id                 String           @id @default(cuid())
+  companyId          String
+  company            Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId          String? // the client site this competitor is compared with (optional)
+  website            Website?         @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  name               String
+  domain             String // normalised host without www
+  brandTerms         String[] // extra names to detect in AI answers (besides the name and domain)
+  notes              String?
+  facebookPageId     String? // Meta Ad Library: the competitor's Facebook Page id
+  facebookPageName   String?
+  adSearchTerms      String? // Meta Ad Library keyword search when the page id isn't known
+  adCountries        String[] // ISO countries for Ad Library searches
+  googleAdvertiserId String? // Google Ads Transparency Center advertiser id (AR…)
+  isActive           Boolean          @default(true)
+  createdById        String?
+  createdBy          User?            @relation("CompetitorCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  metricsAt          DateTime?
+  adsSyncedAt        DateTime?
+  adsError           String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  ads                CompetitorAd[]
+  ranks              CompetitorRank[]
+
+  @@unique([companyId, domain])
+  @@index([companyId, isActive])
+}
+
+/**
+ * Point-in-time domain metrics from an SEO data provider (or entered by hand from one).
+ */
+model DomainSnapshot {
+  id                  String     @id @default(cuid())
+  companyId           String
+  company             Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  domain              String
+  date                DateTime   @db.Date
+  provider            String // "DataForSEO", "Ahrefs (manual)", …
+  source              DataSource
+  organicKeywords     Int?
+  organicTop3         Int?
+  organicTop10        Int?
+  organicTraffic      Float? // provider ESTIMATE of monthly organic visits
+  organicTrafficValue Float? // provider ESTIMATE of what that traffic would cost in ads
+  backlinks           Int?
+  referringDomains    Int?
+  nofollowBacklinks   Int?
+  domainRank          Int? // provider's authority score (DataForSEO rank 0–1000, Ahrefs DR 0–100 …) — scale in `rankScale`
+  rankScale           String?
+  spamScore           Int?
+  createdById         String?
+  createdAt           DateTime   @default(now())
+
+  @@unique([companyId, domain, date, provider])
+  @@index([companyId, domain])
+}
+
+/**
+ * Keywords a domain ranks for (latest refresh per domain + location replaces the previous set).
+ */
+model DomainKeyword {
+  id           String     @id @default(cuid())
+  companyId    String
+  company      Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  domain       String
+  location     String // provider location name ("United Kingdom"); "" = provider default
+  keyword      String
+  position     Int
+  url          String?
+  searchVolume Int?
+  cpc          Float?
+  difficulty   Int?
+  etv          Float? // provider ESTIMATE of traffic from this keyword
+  intent       String?
+  provider     String
+  source       DataSource
+  capturedAt   DateTime   @default(now())
+
+  @@unique([companyId, domain, location, keyword])
+  @@index([companyId, location, keyword])
+}
+
+/**
+ * A domain's top pages by estimated organic traffic.
+ */
+model DomainPage {
+  id         String     @id @default(cuid())
+  companyId  String
+  company    Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  domain     String
+  location   String
+  url        String
+  etv        Float?
+  keywords   Int?
+  top3       Int?
+  top10      Int?
+  provider   String
+  source     DataSource
+  capturedAt DateTime   @default(now())
+
+  @@unique([companyId, domain, location, url])
+}
+
+/**
+ * Website & content analysis by the built-in crawler (sitemap + sampled pages). Live-fetched, no provider.
+ */
+model SiteScan {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  domain        String
+  url           String
+  status        String    @default("RUNNING") // RUNNING | COMPLETED | FAILED
+  pagesAnalyzed Int       @default(0)
+  sitemapUrls   Int?
+  data          Json?
+  error         String?
+  triggeredById String?
+  startedAt     DateTime  @default(now())
+  finishedAt    DateTime?
+
+  @@index([companyId, domain, startedAt])
+}
+
+/**
+ * Our tracked keywords' SERP positions for competitors, captured from the same SERP as our own rank check.
+ */
+model CompetitorRank {
+  id           String     @id @default(cuid())
+  competitorId String
+  competitor   Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  keywordId    String
+  keyword      Keyword    @relation(fields: [keywordId], references: [id], onDelete: Cascade)
+  date         DateTime   @db.Date
+  position     Float?
+  url          String?
+  source       DataSource
+  provider     String?
+
+  @@unique([competitorId, keywordId, date])
+  @@index([keywordId, date])
+}
+
+/**
+ * Backlink checker run for any domain or URL.
+ */
+model BacklinkCheck {
+  id          String                @id @default(cuid())
+  companyId   String
+  company     Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  target      String // domain ("example.com") or URL
+  targetType  String // domain | url
+  provider    String
+  source      DataSource
+  status      String                @default("RUNNING") // RUNNING | COMPLETED | FAILED
+  summary     Json? // totals as reported by the provider
+  anchors     Json? // [{ anchor, backlinks, referringDomains, dofollow }]
+  error       String?
+  truncated   Boolean               @default(false) // provider had more links than were fetched
+  createdById String?
+  createdBy   User?                 @relation("BacklinkCheckCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime              @default(now())
+  links       BacklinkCheckLink[]
+  domains     BacklinkCheckDomain[]
+
+  @@index([companyId, target, createdAt])
+}
+
+model BacklinkCheckLink {
+  id             String        @id @default(cuid())
+  checkId        String
+  check          BacklinkCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  urlFrom        String
+  domainFrom     String
+  urlTo          String
+  anchor         String?
+  dofollow       Boolean?
+  rel            String[]
+  itemType       String? // anchor | image | redirect | canonical …
+  domainFromRank Int?
+  firstSeen      DateTime?
+  lastSeen       DateTime?
+  isNew          Boolean       @default(false)
+  isLost         Boolean       @default(false)
+
+  @@index([checkId, domainFrom])
+}
+
+model BacklinkCheckDomain {
+  id        String        @id @default(cuid())
+  checkId   String
+  check     BacklinkCheck @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  domain    String
+  backlinks Int?
+  dofollow  Int?
+  rank      Int?
+  firstSeen DateTime?
+  lostDate  DateTime?
+
+  @@unique([checkId, domain])
+}
+
+/**
+ * Publicly available competitor ads (Meta Ad Library, Google Ads Transparency Center) or recorded by hand.
+ */
+model CompetitorAd {
+  id                 String     @id @default(cuid())
+  competitorId       String
+  competitor         Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  platform           AdPlatform
+  externalId         String // Ad Library archive id / Transparency creative id / "manual-…"
+  advertiserName     String?
+  advertiserId       String?
+  bodies             String[]
+  titles             String[]
+  descriptions       String[]
+  captions           String[] // Meta link captions (usually the landing domain)
+  landingUrl         String?
+  libraryUrl         String? // public page for this ad (no access token)
+  previewUrl         String? // public preview image (Transparency Center) — never a tokenised URL
+  format             String? // text | image | video
+  publisherPlatforms String[]
+  languages          String[]
+  isActive           Boolean?
+  startedAt          DateTime?
+  endedAt            DateTime?
+  firstSeenAt        DateTime   @default(now())
+  lastSeenAt         DateTime   @default(now())
+  // Published only by Meta, only for political/issue ads (ranges) and EU reach — never estimated by us.
+  euReach            Int?
+  spendLower         Float?
+  spendUpper         Float?
+  impressionsLower   Int?
+  impressionsUpper   Int?
+  currency           String?
+  themes             String[] // messaging/creative themes tagged by the team
+  notes              String?
+  source             DataSource
+  provider           String?
+  createdById        String?
+
+  @@unique([competitorId, platform, externalId])
+  @@index([competitorId, isActive])
+}
+
+// ─────────────────── Google Business (Phase 3) ───────────────────
+
+model BusinessProfile {
+  id                   String     @id @default(cuid())
+  companyId            String
+  company              Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  integrationId        String?
+  externalId           String? // "accounts/{a}/locations/{l}" for API-connected locations; null = manual profile
+  name                 String
+  address              String?
+  phone                String?
+  website              String?
+  category             String?
+  additionalCategories String[]
+  hours                Json?
+  description          String?
+  mapsUrl              String?
+  averageRating        Float? // as reported by Google (API) or computed from manual reviews
+  totalReviews         Int?
+  source               DataSource @default(API)
+  isActive             Boolean    @default(true)
+  lastSyncedAt         DateTime?
+  lastError            String?
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+  reviews              Review[]
+
+  @@unique([companyId, externalId])
+  @@index([companyId])
+}
+
+model Review {
+  id           String           @id @default(cuid())
+  profileId    String
+  profile      BusinessProfile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  externalId   String? // Google reviewId
+  reviewerName String?
+  rating       Int
+  content      String?
+  reviewedAt   DateTime
+  updatedAtExt DateTime? // Google updateTime
+  replyText    String? // reply currently live on Google (or recorded manually)
+  repliedAt    DateTime?
+  assigneeId   String?
+  assignee     User?            @relation("ReviewAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  source       DataSource       @default(API)
+  createdAt    DateTime         @default(now())
+  responses    ReviewResponse[]
+
+  @@unique([profileId, externalId])
+  @@index([profileId, rating])
+  @@index([profileId, reviewedAt])
+}
+
+model ReviewResponse {
+  id           String         @id @default(cuid())
+  reviewId     String
+  review       Review         @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  body         String
+  aiGenerated  Boolean        @default(false)
+  status       ApprovalStatus @default(DRAFT)
+  authorId     String
+  author       User           @relation("ReviewResponseAuthor", fields: [authorId], references: [id])
+  approverId   String?
+  approver     User?          @relation("ReviewResponseApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  reviewNote   String?
+  publishedAt  DateTime?
+  publishError String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([reviewId])
+  @@index([status])
+}
+
+// ──────────────────────── Social (Phase 4) ────────────────────────
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  REJECTED
+  APPROVED // approved; waiting to be published (manual accounts, or "publish now")
+  SCHEDULED // approved with a future time on a connected account — the publisher job posts it
+  PUBLISHING // claimed by a publisher (prevents double posting)
+  PUBLISHED
+  FAILED
+}
+
+model SocialAccount {
+  id                 String         @id @default(cuid())
+  companyId          String
+  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  integrationId      String? // Meta connection that supplies the page token; null = manual account or disconnected
+  platform           SocialPlatform
+  externalId         String? // Facebook Page id / Instagram business account id; null for manual accounts
+  name               String
+  url                String?
+  pictureUrl         String?
+  category           String?
+  businessId         String? // Meta Business Portfolio
+  businessName       String?
+  pageToken          String? // AES-256-GCM encrypted Page access token — never leaves the server
+  pageTasks          String[] // what the connected login may do on the page (CREATE_CONTENT, ANALYZE, …)
+  followers          Int?
+  source             DataSource     @default(API)
+  isActive           Boolean        @default(true)
+  lastSyncedAt       DateTime?
+  syncedFrom         DateTime?      @db.Date
+  lastError          String?
+  unavailableMetrics String[] // insight metrics Meta rejected for this page (never filled with guesses)
+  createdAt          DateTime       @default(now())
+  posts              SocialPost[]
+  metrics            SocialMetric[]
+
+  @@unique([companyId, platform, externalId])
+  @@index([companyId, platform])
+}
+
+model SocialPost {
+  id              String        @id @default(cuid())
+  accountId       String
+  account         SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  companyId       String
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  origin          String        @default("PLATFORM") // PLATFORM = created here · IMPORTED = found on the page by sync
+  title           String? // internal working title
+  caption         String?
+  hashtags        String[]
+  link            String?
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  externalId      String? // platform post id once published
+  permalink       String?
+  status          PostStatus    @default(DRAFT)
+  createdById     String?
+  createdBy       User?         @relation("SocialPostCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assigneeId      String?
+  assignee        User?         @relation("SocialPostAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  approverId      String?
+  approver        User?         @relation("SocialPostApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  submittedAt     DateTime?
+  approvedAt      DateTime?
+  reviewNote      String?
+  publishError    String?
+  publishAttempts Int           @default(0)
+  // Performance — API for synced posts, MANUAL when typed in for manual accounts
+  reach           Int?
+  impressions     Int?
+  reactions       Int?
+  comments        Int?
+  shares          Int?
+  clicks          Int?
+  videoViews      Int?
+  metricsAt       DateTime?
+  metricsSource   DataSource?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  media           SocialMedia[]
+
+  @@unique([accountId, externalId])
+  @@index([companyId, scheduledAt])
+  @@index([companyId, status])
+  @@index([accountId, publishedAt])
+}
+
+model SocialMedia {
+  id           String     @id @default(cuid())
+  postId       String
+  post         SocialPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  key          String // storage key (lib/storage.ts)
+  fileName     String
+  mimeType     String
+  size         Int
+  position     Int        @default(0)
+  uploadedById String?
+  createdAt    DateTime   @default(now())
+
+  @@index([postId])
+}
+
+model SocialMetric {
+  id           String        @id @default(cuid())
+  accountId    String
+  account      SocialAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date         DateTime      @db.Date
+  reach        Int?
+  impressions  Int?
+  engagement   Int?
+  followers    Int? // lifetime total on that day
+  newFollowers Int?
+  pageViews    Int?
+  videoViews   Int?
+  linkClicks   Int?
+  source       DataSource    @default(API)
+
+  @@unique([accountId, date])
+}
+
+// ─────────────────── GA4 / GSC (Phase 3) ───────────────────
+
+model AnalyticsAccount {
+  id            String            @id @default(cuid())
+  companyId     String
+  company       Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId     String?
+  website       Website?          @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  integrationId String? // null = manual (CSV) data source
+  propertyId    String // GA4 numeric property id, or "manual-…" for manual sources
+  displayName   String?
+  accountName   String?
+  timeZone      String? // GA4 property reporting time zone (dates are in this zone)
+  source        DataSource        @default(API)
+  isActive      Boolean           @default(true)
+  lastSyncedAt  DateTime?
+  syncedFrom    DateTime?         @db.Date
+  lastError     String?
+  createdAt     DateTime          @default(now())
+  metrics       AnalyticsMetric[]
+
+  @@unique([companyId, propertyId])
+}
+
+model AnalyticsMetric {
+  id               String           @id @default(cuid())
+  accountId        String
+  account          AnalyticsAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date             DateTime         @db.Date
+  dimension        String           @default("total") // total | channel | page | country | device
+  dimensionValue   String           @default("")
+  users            Int? // totalUsers
+  activeUsers      Int? // divisor for GA4 "average engagement time per active user"
+  newUsers         Int?
+  sessions         Int?
+  engagedSessions  Int?
+  engagementSec    Float? // sum of userEngagementDuration (seconds) — additive, so averages are exact
+  avgEngagementSec Float?
+  conversions      Float? // GA4 key events
+  source           DataSource       @default(API)
+
+  @@unique([accountId, date, dimension, dimensionValue])
+  @@index([accountId, dimension, date])
+}
+
+model SearchConsoleAccount {
+  id              String              @id @default(cuid())
+  companyId       String
+  company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  websiteId       String?
+  website         Website?            @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+  integrationId   String?
+  siteUrl         String
+  permissionLevel String?
+  truncated       Boolean             @default(false) // a day hit the API row cap; long-tail rows may be missing
+  source          DataSource          @default(API)
+  isActive        Boolean             @default(true)
+  sitemaps        Json?
+  lastSyncedAt    DateTime?
+  syncedFrom      DateTime?           @db.Date
+  lastError       String?
+  createdAt       DateTime            @default(now())
+  performance     SearchPerformance[]
+
+  @@unique([companyId, siteUrl])
+}
+
+model SearchPerformance {
+  id          String               @id @default(cuid())
+  accountId   String
+  account     SearchConsoleAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date        DateTime             @db.Date
+  // Exactly one breakdown per row: all empty = daily total; otherwise the one non-empty dimension.
+  query       String               @default("")
+  page        String               @default("")
+  country     String               @default("")
+  device      String               @default("")
+  appearance  String               @default("")
+  clicks      Int
+  impressions Int
+  ctr         Float
+  position    Float
+  source      DataSource           @default(API)
+
+  @@unique([accountId, date, query, page, country, device, appearance])
+  @@index([accountId, date])
+}
+
+// ───────────────────── Advertising (Phase 4) ─────────────────────
+
+model AdAccount {
+  id               String       @id @default(cuid())
+  companyId        String
+  company          Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  integrationId    String? // null = manual account (CSV import) or disconnected
+  platform         AdPlatform
+  externalId       String // Meta "act_…" id / Google Ads customer id (digits) / "manual-…"
+  name             String
+  currency         String       @default("USD")
+  timeZone         String?
+  status           String?
+  loginCustomerId  String? // Google Ads manager (MCC) used to access this customer
+  monthlyBudget    Decimal?     @db.Decimal(12, 2) // agreed client budget, set by a manager (budget monitoring)
+  budgetAlertMonth String? // "YYYY-MM:<level>" of the last budget alert sent (one alert per threshold per month)
+  source           DataSource   @default(API)
+  isActive         Boolean      @default(true)
+  lastSyncedAt     DateTime?
+  syncedFrom       DateTime?    @db.Date
+  lastError        String?
+  createdAt        DateTime     @default(now())
+  campaigns        AdCampaign[]
+
+  @@unique([companyId, platform, externalId])
+  @@index([companyId])
+}
+
+model AdCampaign {
+  id              String         @id @default(cuid())
+  accountId       String
+  account         AdAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  externalId      String
+  name            String
+  status          String? // as reported by the platform (ACTIVE, PAUSED, ENABLED, …)
+  objective       String? // Meta objective
+  channelType     String? // Google advertising channel type (SEARCH, DISPLAY, PERFORMANCE_MAX…)
+  biddingStrategy String?
+  dailyBudget     Decimal?       @db.Decimal(12, 2)
+  lifetimeBudget  Decimal?       @db.Decimal(12, 2)
+  startDate       DateTime?      @db.Date
+  endDate         DateTime?      @db.Date
+  removed         Boolean        @default(false) // no longer returned by the platform
+  updatedAt       DateTime       @updatedAt
+  metrics         AdMetric[]
+  adGroups        AdGroup[]
+  ads             Ad[]
+  keywords        AdKeyword[]
+  searchTerms     AdSearchTerm[]
+
+  @@unique([accountId, externalId])
+}
+
+/// Meta ad set or Google Ads ad group.
+model AdGroup {
+  id          String     @id @default(cuid())
+  campaignId  String
+  campaign    AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  externalId  String
+  name        String
+  status      String?
+  dailyBudget Decimal?   @db.Decimal(12, 2) // Meta ad-set budgets
+  removed     Boolean    @default(false)
+
+  @@unique([campaignId, externalId])
+}
+
+model Ad {
+  id                String     @id @default(cuid())
+  campaignId        String
+  campaign          AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  adGroupExternalId String?
+  externalId        String
+  name              String
+  status            String?
+  type              String?
+  headline          String?
+  removed           Boolean    @default(false)
+
+  @@unique([campaignId, externalId])
+}
+
+/// Google Ads keyword (ad group criterion). Quality Score is only present when Google reports one.
+model AdKeyword {
+  id                String     @id @default(cuid())
+  campaignId        String
+  campaign          AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  adGroupExternalId String
+  externalId        String // criterion id (unique within the ad group)
+  text              String
+  matchType         String?
+  status            String?
+  qualityScore      Int?
+  removed           Boolean    @default(false)
+
+  @@unique([campaignId, adGroupExternalId, externalId])
+}
+
+model AdMetric {
+  id              String     @id @default(cuid())
+  campaignId      String
+  campaign        AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  date            DateTime   @db.Date
+  level           String     @default("campaign") // campaign | adgroup | ad | keyword
+  entityId        String     @default("") // platform id of the ad group / ad; "adGroupId~criterionId" for keywords
+  spend           Decimal    @db.Decimal(12, 2)
+  impressions     Int
+  reach           Int? // Meta only; per day — not additive across days
+  clicks          Int
+  linkClicks      Int?
+  leads           Int?
+  conversions     Float?
+  conversionValue Decimal?   @db.Decimal(12, 2)
+  videoViews      Int?
+  source          DataSource @default(API)
+
+  @@unique([campaignId, date, level, entityId])
+  @@index([campaignId, level, date])
+}
+
+/// Google Ads search terms report (daily).
+model AdSearchTerm {
+  id                String     @id @default(cuid())
+  campaignId        String
+  campaign          AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  adGroupExternalId String
+  date              DateTime   @db.Date
+  term              String
+  matchType         String?
+  status            String?
+  impressions       Int
+  clicks            Int
+  spend             Decimal    @db.Decimal(12, 2)
+  conversions       Float?
+  conversionValue   Decimal?   @db.Decimal(12, 2)
+
+  @@index([campaignId, date])
+}
+
+// ────────────────────── Reporting (Phase 7) ──────────────────────
+
+/**
+ * A generated report: a frozen snapshot (`data`) of the sections for one scope and period, so what was viewed,
+ * exported or emailed can always be reproduced. Every number carries its source label inside `data`.
+ */
+model Report {
+  id            String          @id @default(cuid())
+  companyId     String? // null = all companies (in the creator's scope at generation time)
+  company       Company?        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  scopeType     String          @default("company") // company | website | project | campaign | employee | all
+  scopeId       String? // websiteId / projectId / campaign type / userId
+  scopeLabel    String?
+  type          String // report category key (onpage, backlinks, …, complete)
+  title         String
+  periodKind    String          @default("CUSTOM") // DAILY | WEEKLY | MONTHLY | QUARTERLY | YEARLY | CUSTOM
+  periodStart   DateTime        @db.Date
+  periodEnd     DateTime        @db.Date
+  prevStart     DateTime?       @db.Date
+  prevEnd       DateTime?       @db.Date
+  sections      String[]
+  data          Json
+  aiSummary     String? // only an APPROVED summary is copied here (exports / emails use it)
+  aiSummaryId   String? // the AiGeneration draft behind it
+  delivery      String          @default("NONE") // NONE | AWAITING_APPROVAL | SENT | FAILED
+  deliveryError String?
+  sentAt        DateTime?
+  recipients    String[]
+  formats       String[]
+  scheduleId    String?
+  schedule      ReportSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  fileKey       String?
+  createdById   String?
+  createdBy     User?           @relation("ReportCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime        @default(now())
+
+  @@index([companyId, type])
+  @@index([createdAt])
+  @@index([createdById, createdAt])
+}
+
+/**
+ * Automatic report delivery configured by a manager: scope, category/sections, period, recipients and formats.
+ */
+model ReportSchedule {
+  id           String    @id @default(cuid())
+  name         String
+  companyId    String?
+  company      Company?  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  scopeType    String    @default("company")
+  scopeId      String?
+  type         String // report category key
+  frequency    String // WEEKLY | MONTHLY | QUARTERLY | YEARLY | CUSTOM (every `intervalDays`)
+  intervalDays Int?
+  cron         String? // unused (kept for compatibility)
+  sections     String[] // empty = the category's default sections
+  recipients   String[]
+  formats      String[]  @default(["PDF"])
+  format       String    @default("PDF") // legacy single format
+  aiSummary    Boolean   @default(false) // draft an AI executive summary; the email waits for a manager's approval
+  isActive     Boolean   @default(true)
+  nextRunAt    DateTime?
+  lastRunAt    DateTime?
+  lastError    String?
+  createdById  String
+  createdBy    User      @relation("ReportScheduleCreator", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  reports      Report[]
+
+  @@index([isActive, nextRunAt])
+}
+
+// ──────────────────────── AI (Phase 6) ────────────────────────
+
+/**
+ * One AI assistant output. Always a draft until an authorised person approves it (DRAFT → PENDING_APPROVAL →
+ * APPROVED | REJECTED); only approved outputs can be applied (page fields, social post draft, tasks…).
+ * `context` records exactly which platform data the model was given, so a reviewer can check its claims.
+ */
+model AiGeneration {
+  id           String         @id @default(cuid())
+  companyId    String?
+  company      Company?       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assistant    String         @default("content") // seo | aeo | content | competitor | reporting
+  kind         String // task key, e.g. seo_titles, aeo_questions, blog_outline, review_reply…
+  title        String?
+  refType      String? // seoPage | review | aeoPrompt | competitor | website
+  refId        String?
+  provider     String
+  model        String
+  input        Json // what the user asked for (task inputs)
+  context      Json? // the platform data handed to the model (for review)
+  output       String
+  editedOutput String? // reviewer/author edits before approval
+  editedById   String? // last person who changed the text (four-eyes: they can't approve it either)
+  usage        Json? // tokens as reported by the provider
+  status       ApprovalStatus @default(DRAFT)
+  reviewNote   String?
+  createdById  String
+  createdBy    User           @relation("AiCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  approverId   String?
+  approver     User?          @relation("AiApprovedBy", fields: [approverId], references: [id], onDelete: SetNull)
+  submittedAt  DateTime?
+  approvedAt   DateTime?
+  appliedAt    DateTime?
+  appliedTo    String? // e.g. "seoPage:…", "socialPost:…", "task:…"
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([companyId, kind])
+  @@index([companyId, status])
+}
+
+// ─────────────────────── Platform services ───────────────────────
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId   String?
+  company     Company?         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type        NotificationType
+  title       String
+  body        String?
+  link        String?
+  readAt      DateTime?
+  slackSentAt DateTime? // forwarded to the Slack channel (alert types only)
+  createdAt   DateTime         @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([slackSentAt, createdAt])
+}
+
+model Integration {
+  id              String            @id @default(cuid())
+  provider        String // key from lib/integrations/registry.ts
+  companyId       String? // null = global (e.g. AI providers, SMTP)
+  company         Company?          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  label           String?
+  status          IntegrationStatus @default(NOT_CONFIGURED)
+  externalAccount String?
+  scopes          String[]
+  tokenExpiresAt  DateTime?
+  lastSyncedAt    DateTime?
+  lastError       String?
+  settings        Json?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  credentials     ApiCredential[]
+
+  @@index([provider, companyId])
+}
+
+model ApiCredential {
+  id            String      @id @default(cuid())
+  integrationId String
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  key           String // field name, e.g. "apiKey", "refreshToken"
+  encrypted     String // AES-256-GCM: iv.tag.ciphertext (base64)
+  hint          String? // last 4 chars for display
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([integrationId, key])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String // e.g. "task.update"
+  entityType String
+  entityId   String?
+  summary    String?
+  companyId  String?
+  company    Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  projectId  String?
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+/// Shared fixed-window rate-limit counters (works across app instances; expired rows are cleaned up by cleanup).
+model RateLimitBucket {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+/// One row per scheduled-job execution (status page, monitoring, overlap protection).
+model JobRun {
+  id         String    @id @default(cuid())
+  job        String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  durationMs Int?
+  ok         Boolean?
+  result     Json?
+  error      String?
+
+  @@index([job, startedAt])
+  @@index([startedAt])
+}

@@ -1,0 +1,16 @@
+node_modules
+.next
+.pgdata
+uploads
+backups
+.env
+.env.*
+!.env.example
+.claude
+*.log
+tests
+coverage
+.git
+.next-dev
+logs
+release

@@ -1,0 +1,73 @@
+# Single-server production stack: PostgreSQL + app + scheduler + nightly backups.
+#   cp .env.example .env   # fill in ENCRYPTION_KEY, CRON_SECRET, APP_URL, SMTP_*, POSTGRES_PASSWORD …
+#   docker compose up -d --build
+# Put a TLS reverse proxy (Caddy, nginx, a cloud load balancer) in front of port 3000 — see docs/DEPLOYMENT.md.
+name: marketinghub
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: marketinghub
+      POSTGRES_USER: marketinghub
+      # Letters and digits only (it is put into a URL): openssl rand -hex 24
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marketinghub -d marketinghub"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    image: marketinghub:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://marketinghub:${POSTGRES_PASSWORD}@db:5432/marketinghub
+      RUN_MIGRATIONS: "true"
+      # The app is only reachable through the reverse proxy on this host (port bound to 127.0.0.1), which sets
+      # X-Forwarded-For — so per-IP login limits can trust it. Set explicitly: .env's TRUST_PROXY=false is for dev.
+      TRUST_PROXY: "true"
+    ports:
+      - "127.0.0.1:3000:3000" # only the reverse proxy on this host should reach the app
+    volumes:
+      - uploads:/app/uploads # not needed with STORAGE_DRIVER=s3
+    depends_on:
+      db:
+        condition: service_healthy
+
+  scheduler:
+    image: marketinghub:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_INTERNAL_URL: http://app:3000
+    command: ["node", "scripts/cron-loop.mjs"]
+    healthcheck:
+      disable: true # the image's HTTP health check is for the app; this container serves nothing
+    depends_on:
+      - app
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://marketinghub:${POSTGRES_PASSWORD}@db:5432/marketinghub
+      BACKUP_DIR: /backups
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+      - ./scripts/backup.sh:/backup.sh:ro
+    # Once a day at ~02:30 UTC. Copy ./backups off the server (object storage, another region) — see docs/DEPLOYMENT.md.
+    entrypoint: ["/bin/sh", "-c", "while true; do now=$$(date -u +%H%M); if [ \"$$now\" = \"0230\" ]; then sh /backup.sh || echo backup failed; sleep 61; fi; sleep 30; done"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  uploads:
