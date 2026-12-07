@@ -18,3 +18,9 @@ export async function POST(req: NextRequest) {
   for (const name of only) out[name] = await runJob(name as JobName);
   return NextResponse.json(out);
 }
+
+/** Vercel Cron calls with GET and sends `Authorization: Bearer $CRON_SECRET`, so GET runs the same checks. */
+export const GET = POST;
+
+// Jobs (site audits, syncs) can run for minutes.
+export const maxDuration = 300;
