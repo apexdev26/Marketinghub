@@ -59,7 +59,7 @@ export function CompetitorFormButton({ companyId, websites, value, label }: { co
       <Button size="sm" variant={edit ? "secondary" : "primary"} onClick={() => setOpen(true)}>
         {edit ? <Pencil className="size-3.5" /> : <Plus className="size-3.5" />} {label ?? (edit ? "Edit" : "Add competitor")}
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title={edit ? "Edit competitor" : "Add a competitor"} description="Research uses only public sources and your connected SEO data provider — nothing is estimated by MarketingHub.">
+      <Modal open={open} onClose={() => setOpen(false)} title={edit ? "Edit competitor" : "Add a competitor"} description="Research uses only public sources and your connected SEO data provider — nothing is estimated by this app.">
         <form
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={async (e) => {

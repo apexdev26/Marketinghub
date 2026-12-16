@@ -1,5 +1,7 @@
 /* Seed: demo organisation for local development & QA.
- * Credentials are documented in README.md ("Demo accounts"). Change or remove for production. */
+ * Default: ONE demo company (Brightsmile Dental) with the whole demo team — what you see in the demo app.
+ * SEED_FULL=1: four companies with separate teams — the fixture the automated tests use (company isolation).
+ * Credentials are documented in README.md ("Demo accounts"). Never seed a production database. */
 import { PrismaClient, type Priority, type TaskStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
@@ -42,12 +44,15 @@ async function main() {
   ]);
   const [rohan, sara, leo, mia, omar] = members;
 
-  const companies = [
+  const allCompanies = [
     { name: "Brightsmile Dental", businessCategory: "Healthcare · Dental clinics", website: "https://brightsmile.example", targetCountry: "United Kingdom", targetLocations: ["London", "Croydon", "Bromley"], managerId: m1.id, team: [rohan, sara, leo], marketingObjectives: "Rank top-3 for 'dentist near me' in South London; +40% booked consultations from organic." },
     { name: "Northwind Outdoor Gear", businessCategory: "E-commerce · Outdoor retail", website: "https://northwind-outdoor.example", targetCountry: "United States", targetLocations: ["Colorado", "Utah", "Washington"], managerId: m2.id, team: [mia, omar, sara], marketingObjectives: "Scale paid social ROAS to 4x; grow Instagram to 50k followers." },
     { name: "Apex Legal Partners", businessCategory: "Professional services · Law firm", website: "https://apexlegal.example", targetCountry: "Canada", targetLocations: ["Toronto", "Mississauga"], managerId: m1.id, team: [rohan, leo], marketingObjectives: "Build topical authority for personal injury; 60 quality referring domains this year." },
     { name: "Greenleaf SaaS", businessCategory: "B2B Software", website: "https://greenleaf.example", targetCountry: "Global", targetLocations: ["United States", "United Kingdom", "Australia"], managerId: m2.id, team: [sara, omar, mia, rohan], marketingObjectives: "Increase demo requests from organic + AI answer engines; launch AEO programme." },
   ];
+  const full = process.env.SEED_FULL === "1";
+  const companies = full ? allCompanies : [{ ...allCompanies[0], team: [rohan, sara, leo, mia, omar] }];
+  console.log(full ? "Seeding the full four-company test fixture." : "Seeding one demo company (set SEED_FULL=1 for the four-company test fixture).");
 
   const statuses: TaskStatus[] = ["NOT_STARTED", "IN_PROGRESS", "UNDER_REVIEW", "REVISION_REQUIRED", "COMPLETED"];
   const priorities: Priority[] = ["LOW", "MEDIUM", "HIGH", "URGENT"];

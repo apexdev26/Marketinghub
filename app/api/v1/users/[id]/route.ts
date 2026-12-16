@@ -1,7 +1,7 @@
-import { withApi, parseBody } from "@/lib/api";
+import { withApi, parseBody, rateLimit } from "@/lib/api";
 import { requireUser } from "@/lib/auth/session";
 import { userSchema } from "@/lib/validation";
-import { getUserProfile, updateUser } from "@/lib/services/users";
+import { getUserProfile, resendInvitation, updateUser } from "@/lib/services/users";
 import { db } from "@/lib/db";
 import { forbidden, notFound } from "@/lib/errors";
 import { audit } from "@/lib/services/audit";
@@ -19,6 +19,11 @@ export const PATCH = withApi<P>(async (req, { params }) => {
 
 /** POST /users/:id?action=reset-2fa | sign-out — Super Admin: turn off a locked-out user's 2FA / end all their sessions. */
 export const POST = withApi<P>(async (req, { params }) => {
+  if (req.nextUrl.searchParams.get("action") === "resend-invite") {
+    const actor = await requireUser("user.manage");
+    await rateLimit(`invite:${actor.id}`, 30, 60 * 60_000);
+    return resendInvitation(actor, params.id);
+  }
   const admin = await requireUser();
   if (admin.role !== "SUPER_ADMIN") throw forbidden("Only Super Admins can do this");
   const target = await db.user.findUnique({ where: { id: params.id }, select: { id: true, fullName: true } });

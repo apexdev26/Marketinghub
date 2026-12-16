@@ -36,12 +36,12 @@ function emailHtml(r: { id: string; title: string; aiSummary: string | null; dat
     .map((s) => `<tr><td colspan="3" style="padding:10px 0 4px;font-weight:600;color:#0f172a">${esc(s.title)}</td></tr>${s.kpis.slice(0, 3).map((k) => `<tr><td style="padding:2px 12px 2px 0;color:#334155">${esc(k.label)}</td><td style="padding:2px 12px;text-align:right">${esc(fmtValue(k.value, k.unit, k.currency))}</td><td style="padding:2px 0;color:#64748b;text-align:right">${esc(fmtChange(k) ?? "")}</td></tr>`).join("")}`)
     .join("");
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1e293b;max-width:640px">
-<p style="color:#4f46e5;font-size:12px;letter-spacing:.05em">MARKETINGHUB REPORT</p>
+<p style="color:#4f46e5;font-size:12px;letter-spacing:.05em">REPORT</p>
 <h2 style="margin:4px 0">${esc(r.title)}</h2>
 <p style="color:#64748b">${esc(d.period.start)} – ${esc(d.period.end)} · compared with ${esc(d.period.prevStart)} – ${esc(d.period.prevEnd)}</p>
 ${r.aiSummary ? `<h3 style="margin-top:20px">Executive summary</h3><p style="white-space:pre-line">${esc(r.aiSummary)}</p><p style="font-size:11px;color:#94a3b8">AI-drafted from the report's numbers and approved by a manager.</p>` : ""}
 <h3 style="margin-top:20px">Highlights</h3><table style="border-collapse:collapse;font-size:13px">${kpis || "<tr><td>No data for this period.</td></tr>"}</table>
-<p style="margin-top:20px">The full report is attached${appUrl ? ` and available in MarketingHub: <a href="${esc(appUrl(`/reports/${r.id}`))}">open the report</a>` : ""}.</p>
+<p style="margin-top:20px">The full report is attached${appUrl ? ` and available in the app: <a href="${esc(appUrl(`/reports/${r.id}`))}">open the report</a>` : ""}.</p>
 <p style="font-size:11px;color:#94a3b8">Numbers come from connected APIs or manual entries as labelled in the report.</p></div>`;
 }
 

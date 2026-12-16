@@ -72,7 +72,7 @@ export default async function GoogleSettings({ searchParams }: { searchParams: P
         <>
           {admin && (
             <Card className="mb-6">
-              <CardHeader title="Connect a Google account" description="Use the client's Google login (or one with access to their properties). Tokens are encrypted; MarketingHub only requests read access for Analytics & Search Console." action={<AddManualSource companyId={companyId} websites={g.websites} />} />
+              <CardHeader title="Connect a Google account" description="Use the client's Google login (or one with access to their properties). Tokens are encrypted; this app only requests read access for Analytics & Search Console." action={<AddManualSource companyId={companyId} websites={g.websites} />} />
               <div className="p-5">
                 <ConnectForm companyId={companyId} configured={configured} adsReady={googleAdsReady()} />
               </div>

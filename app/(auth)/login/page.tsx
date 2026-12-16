@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
+import { getBranding } from "@/lib/branding";
 
 export const metadata = { title: "Sign in" };
 
@@ -12,7 +13,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
-      <p className="mb-8 mt-1 text-sm text-muted">Sign in to your MarketingHub workspace.</p>
+      <p className="mb-8 mt-1 text-sm text-muted">Sign in to your {(await getBranding()).appName} workspace.</p>
       <LoginForm next={safeNext} />
     </>
   );

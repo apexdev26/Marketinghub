@@ -1,4 +1,5 @@
 import "server-only";
+import { getBranding } from "@/lib/branding";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { decrypt, encrypt } from "@/lib/crypto";
@@ -116,7 +117,7 @@ export async function completeAuth(opts: { code: string; state: string; cookie: 
     let integ = await db.integration.findFirst({ where: { provider: def.provider, companyId: st.c } });
     integ ??= await db.integration.create({ data: { provider: def.provider, companyId: st.c, label: def.label } });
     const hasOldRefresh = await db.apiCredential.findUnique({ where: { integrationId_key: { integrationId: integ.id, key: "refreshToken" } } });
-    if (!tok.refresh_token && !hasOldRefresh) throw badRequest("Google did not return a refresh token. Remove MarketingHub's access at myaccount.google.com/permissions and connect again.");
+    if (!tok.refresh_token && !hasOldRefresh) throw badRequest(`Google did not return a refresh token. Remove ${(await getBranding()).appName}'s access at myaccount.google.com/permissions and connect again.`);
     if (tok.refresh_token) await setCred(integ.id, "refreshToken", tok.refresh_token, "••••" + tok.refresh_token.slice(-4));
     await setCred(integ.id, "accessToken", tok.access_token);
     await db.integration.update({

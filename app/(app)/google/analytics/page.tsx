@@ -57,7 +57,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       />
       {acc.lastError && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Last sync failed: {acc.lastError}</p>}
       {r.coverage.partial && r.coverage.from && (
-        <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Data in MarketingHub starts on {r.coverage.from.toISOString().slice(0, 10)} — totals cover only the synced part of this range and no comparison is shown.</p>
+        <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Synced data starts on {r.coverage.from.toISOString().slice(0, 10)} — totals cover only the synced part of this range and no comparison is shown.</p>
       )}
       {!r.hasData ? (
         <Card>

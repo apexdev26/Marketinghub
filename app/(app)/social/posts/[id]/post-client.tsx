@@ -183,8 +183,8 @@ export function WorkflowActions({ post, perms }: { post: PostView; perms: Perms 
       {perms.canDelete && (
         <ConfirmButton
           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-rose-600 hover:bg-rose-50"
-          title={post.status === "PUBLISHED" ? "Remove this post from MarketingHub?" : "Delete this post?"}
-          message={post.status === "PUBLISHED" ? "It stays live on the platform; only MarketingHub's copy and its numbers are removed." : "The draft and its media are deleted."}
+          title={post.status === "PUBLISHED" ? "Remove this post from the app?" : "Delete this post?"}
+          message={post.status === "PUBLISHED" ? "It stays live on the platform; only the app's copy and its numbers are removed." : "The draft and its media are deleted."}
           confirmLabel="Delete"
           onConfirm={async () => {
             await api(`/api/v1/social/posts/${post.id}`, { method: "DELETE" });

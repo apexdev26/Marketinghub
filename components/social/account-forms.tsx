@@ -72,7 +72,7 @@ export function DeleteSocialAccount({ id, name }: { id: string; name: string }) 
     <ConfirmButton
       className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-rose-600 hover:bg-rose-50"
       title={`Remove ${name}?`}
-      message="This removes the account with all its posts, media and metrics from MarketingHub. Nothing is deleted on the social platform."
+      message="This removes the account with all its posts, media and metrics from this app. Nothing is deleted on the social platform."
       confirmLabel="Remove"
       onConfirm={async () => {
         await api(`/api/v1/social/accounts/${id}`, { method: "DELETE" });

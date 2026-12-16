@@ -4,6 +4,7 @@ import type { NotificationType } from "@prisma/client";
 import { db } from "../db";
 import { decrypt } from "../crypto";
 import { fetchWithRetry, ProviderError } from "./http";
+import { getBranding } from "../branding";
 
 /** Alert types forwarded to Slack (task-level notifications stay in the app). */
 export const SLACK_TYPES: NotificationType[] = ["REVIEW_NEGATIVE", "BACKLINK_LOST", "WEBSITE_ERROR", "RANKING_CHANGE", "CAMPAIGN_ALERT", "COMPETITOR_ALERT", "AEO_CHANGE", "POST_FAILED", "REPORT_READY"];
@@ -43,6 +44,7 @@ const appUrl = (path: string) => `${(process.env.APP_URL ?? "http://localhost:30
 export async function slackAlertsJob(now = new Date()) {
   const url = await slackWebhook();
   if (!url) return { skipped: "Slack not configured" };
+  const { appName } = await getBranding();
   const rows = await db.notification.findMany({ where: { slackSentAt: null, type: { in: SLACK_TYPES }, createdAt: { gte: new Date(now.getTime() - 864e5) } }, orderBy: { createdAt: "asc" }, take: 1000, select: { id: true, type: true, title: true, body: true, link: true, companyId: true, company: { select: { name: true } } } });
   const groups = new Map<string, typeof rows>();
   for (const r of rows) {
@@ -55,7 +57,7 @@ export async function slackAlertsJob(now = new Date()) {
     const text = [
       `${EMOJI[n.type] ?? ":bell:"} *${slackEscape(n.title)}*${n.company ? ` — ${slackEscape(n.company.name)}` : ""}`,
       n.body ? slackEscape(n.body.slice(0, 500)) : null,
-      n.link ? `<${appUrl(n.link)}|Open in MarketingHub>` : null,
+      n.link ? `<${appUrl(n.link)}|Open in ${slackEscape(appName)}>` : null,
     ].filter(Boolean).join("\n");
     await postToSlack(url, text);
     await db.notification.updateMany({ where: { id: { in: g.map((x) => x.id) } }, data: { slackSentAt: now } });

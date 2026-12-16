@@ -1,9 +1,16 @@
 // TEST-ONLY: runs the built app on :3101 wired to the mock Google APIs (scripts/mock-google.mjs on :3199), the mock
 // Meta APIs (scripts/mock-meta.mjs on :3198) and the mock DataForSEO + competitor site (scripts/mock-seo.mjs on :3197). Shares the dev database — tests create and delete their own temporary company.
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+// The automated tests use their own database (TEST_DATABASE_URL in .env), never the demo data.
+const dotenv = Object.fromEntries(readFileSync(".env", "utf8").split(/\r?\n/).map((l) => l.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*"?(.*?)"?\s*$/)).filter(Boolean).map((m) => [m[1], m[2]]));
+const testDb = process.env.TEST_DATABASE_URL ?? dotenv.TEST_DATABASE_URL;
 
 const env = {
   ...process.env,
+  ...(testDb ? { DATABASE_URL: testDb } : {}),
+  POSTMARK_API_BASE_OVERRIDE: "http://localhost:3197/postmark",
   GOOGLE_API_BASE_OVERRIDE: "http://localhost:3199",
   GOOGLE_CLIENT_ID: "mock-client",
   GOOGLE_CLIENT_SECRET: "mock-secret",

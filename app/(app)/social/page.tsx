@@ -73,7 +73,7 @@ export default async function SocialPage({ searchParams }: { searchParams: Promi
         }
       />
       {acc.lastError && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Last sync failed: {acc.lastError}</p>}
-      {r.coverage.partial && r.coverage.from && <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Data in MarketingHub starts on {fmtDate(r.coverage.from)} — totals cover only the synced part of this range and no comparison is shown.</p>}
+      {r.coverage.partial && r.coverage.from && <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Synced data starts on {fmtDate(r.coverage.from)} — totals cover only the synced part of this range and no comparison is shown.</p>}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {acc.url && (
@@ -148,7 +148,7 @@ export default async function SocialPage({ searchParams }: { searchParams: Promi
                     <tr key={x.id}>
                       <Td className="max-w-[360px]">
                         <Link href={`/social/posts/${x.id}`} className="block truncate font-medium hover:text-brand-600">{x.title ?? x.caption?.slice(0, 90) ?? "(no caption)"}</Link>
-                        <span className="text-xs text-muted">{fmtDateTime(x.publishedAt)} · {x.origin === "IMPORTED" ? "made on the platform" : "via MarketingHub"} {x.metricsSource && <>· {x.metricsSource === "API" ? "API" : "manual"}</>}</span>
+                        <span className="text-xs text-muted">{fmtDateTime(x.publishedAt)} · {x.origin === "IMPORTED" ? "made on the platform" : "published from here"} {x.metricsSource && <>· {x.metricsSource === "API" ? "API" : "manual"}</>}</span>
                       </Td>
                       <Td className="text-right tabular-nums">{n(x.reach)}</Td>
                       <Td className="text-right tabular-nums">{n(x.reactions)}</Td>

@@ -52,7 +52,7 @@ function taskWhere(s: RScope): Prisma.TaskWhereInput {
 
 async function work(s: RScope, p: Period): Promise<SectionData> {
   if (s.type === "campaign") return unavailable("work", "Tasks aren't tagged by SEO campaign.");
-  const sec = section("work", "MarketingHub tasks");
+  const sec = section("work", "Tasks in this workspace");
   const w = taskWhere(s);
   const [done, donePrev, created, pending, overdue, doneList, pendingList] = await Promise.all([
     db.task.count({ where: { ...w, status: "COMPLETED", completedAt: tRange(p.start, p.end) } }),
@@ -80,7 +80,7 @@ async function work(s: RScope, p: Period): Promise<SectionData> {
 
 async function productivity(s: RScope, p: Period): Promise<SectionData> {
   if (s.type === "campaign") return unavailable("productivity", "Productivity is reported per company, project or employee.");
-  const sec = section("productivity", "MarketingHub tasks & SEO records");
+  const sec = section("productivity", "Tasks & SEO records in this workspace");
   const w = taskWhere(s);
   const [cur, prev, open] = await Promise.all([
     db.task.findMany({ where: { ...w, status: "COMPLETED", completedAt: tRange(p.start, p.end), assigneeId: { not: null } }, select: { assigneeId: true, dueDate: true, completedAt: true, actualHours: true } }),

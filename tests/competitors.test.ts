@@ -16,6 +16,8 @@ for (const line of readFileSync(".env", "utf8").split(/\r?\n/)) {
   const m = line.match(/^([A-Z_]+)="?(.*?)"?$/);
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
 }
+// Tests run against the separate test database (TEST_DATABASE_URL), like the :3101 test instance — never the demo data.
+if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient();
 const BASE = process.env.GOOGLE_TEST_BASE ?? "http://localhost:3101";
 const SEO = "http://localhost:3197";

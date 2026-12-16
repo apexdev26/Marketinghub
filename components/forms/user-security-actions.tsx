@@ -31,3 +31,20 @@ export function UserSecurityActions({ userId, name, twoFactor }: { userId: strin
     </>
   );
 }
+
+/** Re-send the invitation (a new 72-hour set-password link) to someone who hasn't signed in yet. */
+export function ResendInvite({ userId, email }: { userId: string; email: string }) {
+  const toast = useToast();
+  return (
+    <ConfirmButton className={buttonClass("secondary")} title="Resend the invitation?" message={`A new invitation email with a set-password link (valid 72 hours) goes to ${email}. Earlier links stop working.`} confirmLabel="Send" danger={false} onConfirm={async () => {
+      try {
+        await api(`/api/v1/users/${userId}?action=resend-invite`, { body: {} });
+        toast("success", `Invitation sent to ${email}`);
+      } catch (e) {
+        toast("error", (e as ClientApiError).message);
+      }
+    }}>
+      Resend invitation
+    </ConfirmButton>
+  );
+}

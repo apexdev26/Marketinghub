@@ -1735,3 +1735,11 @@ model JobRun {
   @@index([job, startedAt])
   @@index([startedAt])
 }
+
+/// Small key/value store for organisation-wide settings managed in the app (e.g. "branding").
+model AppSetting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}

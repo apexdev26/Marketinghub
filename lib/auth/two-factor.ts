@@ -6,6 +6,7 @@ import { badRequest, unauthorized } from "@/lib/errors";
 import { rateLimit } from "@/lib/api";
 import { audit } from "@/lib/services/audit";
 import { verifyPassword } from "./password";
+import { getBranding } from "@/lib/branding";
 import { newRecoveryCodes, newSecret, normRecovery, otpauthUrl, verifyTotp } from "./totp";
 
 const TICKET_MINUTES = 5;
@@ -23,7 +24,7 @@ export async function startSetup(userId: string, password: string) {
   if (u.twoFactorEnabled) throw badRequest("Two-factor authentication is already on");
   const secret = newSecret();
   await db.user.update({ where: { id: userId }, data: { twoFactorSecret: encrypt(secret), twoFactorLastStep: null } });
-  const url = otpauthUrl(secret, u.email);
+  const url = otpauthUrl(secret, u.email, (await getBranding()).appName);
   return { secret, otpauthUrl: url, qrSvg: await QRCode.toString(url, { type: "svg", margin: 1, width: 192 }) };
 }
 

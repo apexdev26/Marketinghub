@@ -12,6 +12,7 @@ const s3Calls = [];
 const slackPosts = []; // TEST-ONLY Slack incoming-webhook capture
 const smtpMessages = []; // TEST-ONLY SMTP capture (port MOCK_SMTP_PORT, default 2525)
 const seoApiCalls = []; // Ahrefs / Semrush calls (auth checked)
+const postmarkMails = []; // TEST-ONLY Postmark Email API capture
 // Deterministic Ahrefs / Semrush figures per domain.
 const SEO_API = { "rival-one.example": { dr: 42.5, kw: 1840, top3: 120, traffic: 9100, cost: 1234567, live: 15400, refdomains: 610, ascore: 38 }, "zzdental.example": { dr: 21, kw: 300, top3: 12, traffic: 800, cost: 45600, live: 900, refdomains: 80, ascore: 19 } };
 
@@ -210,10 +211,21 @@ const server = createServer(async (req, res) => {
   const p = url.pathname;
   if (p === "/__calls") return json(res, 200, calls);
   if (p === "/__ai-calls") return json(res, 200, aiCalls);
-  if (p === "/__reset") return (calls.length = 0), (aiCalls.length = 0), (mails.length = 0), (slackPosts.length = 0), (smtpMessages.length = 0), (seoApiCalls.length = 0), json(res, 200, { ok: true });
+  if (p === "/__reset") return (calls.length = 0), (aiCalls.length = 0), (mails.length = 0), (slackPosts.length = 0), (smtpMessages.length = 0), (seoApiCalls.length = 0), (postmarkMails.length = 0), json(res, 200, { ok: true });
   if (p === "/__slack") return json(res, 200, slackPosts);
   if (p === "/__smtp") return json(res, 200, smtpMessages);
   if (p === "/__seo-api") return json(res, 200, seoApiCalls);
+  if (p === "/__postmark") return json(res, 200, postmarkMails);
+  // Postmark Email API (POST /email, X-Postmark-Server-Token): answers like Postmark, records what was sent.
+  if (p === "/postmark/email" && req.method === "POST") {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    if (req.headers["x-postmark-server-token"] !== "mock-postmark") return json(res, 401, { ErrorCode: 10, Message: "Request does not contain a valid Server token." });
+    const b = JSON.parse(Buffer.concat(chunks).toString() || "{}");
+    if (!b.From || !b.To || !b.Subject) return json(res, 422, { ErrorCode: 300, Message: "Invalid email request" });
+    postmarkMails.push({ from: b.From, to: b.To, subject: b.Subject, stream: b.MessageStream, html: b.HtmlBody, attachments: (b.Attachments ?? []).map((a) => ({ name: a.Name, type: a.ContentType, size: Buffer.from(a.Content ?? "", "base64").length })) });
+    return json(res, 200, { To: b.To, SubmittedAt: new Date().toISOString(), MessageID: "mock-" + postmarkMails.length, ErrorCode: 0, Message: "OK" });
+  }
   // Slack incoming webhook: answers "ok" (text/plain) like Slack; a bad path answers 404 "no_service".
   if (p.startsWith("/slack/services/")) {
     const chunks = [];

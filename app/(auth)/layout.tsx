@@ -1,14 +1,15 @@
-import { BarChart3, Bot, CheckCircle2, Globe2 } from "lucide-react";
+import { Bot, CheckCircle2, Globe2 } from "lucide-react";
+import { footerLine, getBranding, logoUrl } from "@/lib/branding";
 
-export default function AuthLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthLayout({ children }: { children: React.ReactNode }) {
+  const b = await getBranding();
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-gradient-to-br from-brand-700 via-brand-600 to-violet-600 p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="flex items-center gap-2 text-lg font-semibold">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-white/15">
-            <BarChart3 className="size-4" />
-          </span>
-          MarketingHub
+        <div className="flex items-center gap-3 text-lg font-semibold">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logoUrl(b)} alt="" className="size-10 rounded-xl object-cover ring-2 ring-white/30" />
+          {b.appName}
         </div>
         <div className="max-w-md space-y-6">
           <h2 className="text-3xl font-semibold leading-tight">One workspace for every client, campaign and channel.</h2>
@@ -27,11 +28,20 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             })}
           </ul>
         </div>
-        <p className="text-xs text-white/60">Internal platform · Authorized personnel only</p>
+        <div className="space-y-1 text-xs text-white/60">
+          <p>Internal platform · Authorized personnel only</p>
+          <p>{footerLine(b)}</p>
+        </div>
         <div className="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-white/10 blur-3xl" />
       </div>
-      <div className="flex items-center justify-center p-6">
+      <div className="flex flex-col items-center justify-center p-6">
+        <div className="mb-8 flex items-center gap-3 text-lg font-semibold lg:hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={logoUrl(b)} alt="" className="size-10 rounded-xl object-cover ring-1 ring-line" />
+          {b.appName}
+        </div>
         <div className="w-full max-w-sm">{children}</div>
+        <p className="mt-10 max-w-sm text-center text-xs text-muted lg:hidden">{footerLine(b)}</p>
       </div>
     </div>
   );

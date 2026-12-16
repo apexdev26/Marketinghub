@@ -135,7 +135,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
       <nav className="mb-4 flex flex-wrap gap-1.5 text-xs">{d.sections.map((s) => <a key={s.key} href={`#${s.key}`} className="rounded-full border border-line bg-white px-2.5 py-1 hover:bg-slate-50">{s.title}{!s.available && <Badge className="ml-1">n/a</Badge>}</a>)}</nav>
       {d.sections.map((s) => <div id={s.key} key={s.key}><Section s={s} /></div>)}
-      <p className="text-xs text-muted">Every number is from a connected API or a manual entry, as labelled per section; nothing is estimated by MarketingHub. Third-party traffic figures are provider estimates.</p>
+      <p className="text-xs text-muted">Every number is from a connected API or a manual entry, as labelled per section; nothing is estimated by this app. Third-party traffic figures are provider estimates.</p>
     </>
   );
 }

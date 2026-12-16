@@ -1,4 +1,6 @@
-# MarketingHub — AI-Powered Digital Marketing Management Platform
+# Koda MarketingHub — AI-Powered Digital Marketing Management Platform
+
+By **Bright Koda** (Bright Koda is a brand of Swing Capital LLC). The product name, company, copyright, footer and logo are editable by a Super Admin under **Settings → Branding** — see [Branding](#branding-and-email).
 
 Internal workspace for a digital marketing team to manage multiple companies,
 websites, projects, tasks, approvals and (in later phases) SEO, AEO, Google,
@@ -41,7 +43,7 @@ npm install
 cp .env.example .env          # then set ENCRYPTION_KEY and CRON_SECRET (see SETUP.md)
 npm run db:local              # terminal 1 — starts a local PostgreSQL on :5433
 npx prisma migrate deploy     # terminal 2
-npm run db:seed
+npm run db:seed               # ONE demo company (Brightsmile Dental); SEED_FULL=1 seeds the 4-company test fixture
 npm run dev                   # http://localhost:3000
 ```
 
@@ -52,11 +54,19 @@ All seeded accounts use the password **`Welcome2Hub!`** (override with `SEED_PAS
 | Role | Email | Scope |
 |---|---|---|
 | Super Admin | admin@marketinghub.test | Everything |
-| Manager | priya.manager@marketinghub.test | Brightsmile Dental, Apex Legal |
-| Manager | daniel.manager@marketinghub.test | Northwind Outdoor, Greenleaf SaaS |
-| Team Member | rohan@ · sara@ · leo@ · mia@ · omar@marketinghub.test | Their assigned companies/projects |
+| Manager | priya.manager@marketinghub.test | Brightsmile Dental |
+| Manager | daniel.manager@marketinghub.test | (companies in the full test fixture) |
+| Team Member | rohan@ · sara@ · leo@ · mia@ · omar@marketinghub.test | Brightsmile Dental projects/tasks |
+
+The demo database shows **one company**. The automated tests use their own database with four companies (to test company isolation): set `TEST_DATABASE_URL` in `.env` and run `npm run db:test:setup` — see TESTING.md.
 
 Delete or change these accounts before any shared or production deployment.
+
+## Branding and email
+
+- **Settings → Branding** (Super Admin): web application name, company name, copyright text, footer (`{year}` and `{company}` placeholders) and logo (PNG/JPEG/WebP ≤ 2 MB). Used in the sidebar, sign-in page, page titles, browser icon, every email, PDF/Excel/Sheets exports, two-factor apps and Slack alerts. Defaults: *Koda MarketingHub* · *Bright Koda* · "© {year} Bright Koda. Bright Koda is a brand of Swing Capital LLC."
+- **Email** (invitations, password resets, reports, alerts): **Settings → Integrations → Postmark** (API, recommended) or **SMTP**, which has presets for Gmail / Google Workspace, Microsoft 365 / Outlook, Zoho Mail, Postmark SMTP, Amazon SES, SendGrid, Mailgun, Brevo, Mailjet or any custom server. Postmark is used first when connected. Each has a **Send test email** button. Env alternatives: `POSTMARK_SERVER_TOKEN`/`POSTMARK_FROM` or `SMTP_*`.
+- **Invitations**: adding a user without a password emails a branded invitation with a set-password link valid 72 hours; **Resend invitation** on the user's profile sends a fresh one (until they first sign in).
 
 ## Tech stack
 

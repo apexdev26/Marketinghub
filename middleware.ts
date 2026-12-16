@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const PUBLIC_PAGES = ["/login", "/forgot-password", "/reset-password", "/verify-email"];
-const PUBLIC_API = ["/api/v1/auth/", "/api/cron/", "/api/health"];
+// /api/v1/branding: name, footer and logo are public (sign-in page, emails); changing them still needs a Super Admin.
+const PUBLIC_API = ["/api/v1/auth/", "/api/cron/", "/api/health", "/api/v1/branding"];
 
 /** Largest accepted request body (a 100 MB video plus form overhead). next.config.ts allows the middleware this much. */
 const MAX_REQUEST_BYTES = 105 * 1024 * 1024;

@@ -88,7 +88,7 @@ export default async function SearchConsolePage({ searchParams }: { searchParams
       />
       {acc.lastError && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Last sync failed: {acc.lastError}</p>}
       <p className="mb-4 text-xs text-muted">Search Console data lags 2–3 days, so ranges end on the latest day with data ({r.coverage.to ? r.coverage.to.toISOString().slice(0, 10) : "—"}).</p>
-      {r.coverage.partial && r.coverage.from && <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Data in MarketingHub starts on {r.coverage.from.toISOString().slice(0, 10)} — this range is only partly covered and no comparison is shown.</p>}
+      {r.coverage.partial && r.coverage.from && <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Synced data starts on {r.coverage.from.toISOString().slice(0, 10)} — this range is only partly covered and no comparison is shown.</p>}
       {r.totalsFromQueries && <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Totals are the sum of the imported query rows (no daily-total rows were imported). Google's own totals are higher because they include anonymised queries.</p>}
       {acc.truncated && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Some days exceeded Google's API row limit; very long-tail queries/pages for those days may be missing (totals are unaffected).</p>}
       {!r.comparable && r.hasData && <p className="mb-4 text-xs text-muted">Period-over-period opportunities (gaining/losing keywords, pages losing clicks or gaining impressions) need a fully synced previous period.</p>}

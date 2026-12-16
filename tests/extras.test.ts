@@ -14,6 +14,8 @@ for (const line of readFileSync(".env", "utf8").split(/\r?\n/)) {
   const m = line.match(/^([A-Z_]+)="?(.*?)"?$/);
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
 }
+// Tests run against the separate test database (TEST_DATABASE_URL), like the :3101 test instance — never the demo data.
+if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient();
 const BASE = process.env.GOOGLE_TEST_BASE ?? "http://localhost:3101";
 const SEO = "http://localhost:3197";
@@ -78,10 +80,11 @@ test("SMTP saved in Settings is used for email (test email, password reset); rem
   const t = await admin.call(`/api/v1/integrations/${ids.smtp}?action=test`, { body: { to: "ops@zz.example" } });
   assert.equal(t.status, 200, t.text);
   let smtp = await get(`${SEO}/__smtp`);
-  assert.deepEqual([smtp.at(-1).to, smtp.at(-1).from, smtp.at(-1).subject], [["ops@zz.example"], "noreply@zz.example", "MarketingHub test email"]);
+  assert.deepEqual([smtp.at(-1).to, smtp.at(-1).from], [["ops@zz.example"], "noreply@zz.example"]);
+  assert.match(smtp.at(-1).subject, /test email$/);
   await fetch(`${BASE}/api/v1/auth/forgot-password`, { method: "POST", headers: { "Content-Type": "application/json", origin: BASE }, body: JSON.stringify({ email: "leo@marketinghub.test" }) });
   smtp = await get(`${SEO}/__smtp`);
-  assert.equal(smtp.at(-1).subject, "Reset your MarketingHub password", "app emails go through the saved SMTP server");
+  assert.match(smtp.at(-1).subject, /^Reset your .+ password$/, "app emails go through the saved SMTP server");
   await db.rateLimitBucket.deleteMany({ where: { key: { startsWith: "forgot:" } } });
 
   assert.equal((await admin.call(`/api/v1/integrations/${ids.smtp}`, { method: "DELETE" })).status, 200);
@@ -116,7 +119,7 @@ test("Slack: only real webhook URLs; alerts forwarded once each, escaped, task n
   const mine = posts.filter((p: any) => p.text.includes("ZZ backlink lost"));
   assert.equal(mine.length, 1, "posted once");
   assert.ok(mine[0].text.includes("&lt;script&gt;&amp;co") && !mine[0].text.includes("<script>"), "Slack control characters escaped");
-  assert.match(mine[0].text, /<http:\/\/localhost:3101\/seo\/backlinks\|Open in MarketingHub>/);
+  assert.match(mine[0].text, /<http:\/\/localhost:3101\/seo\/backlinks\|Open in [^>]+>/, "link back to the app (named from Branding)");
   assert.match(mine[0].text, /ZZ Extras Test/, "company named");
   assert.ok(!posts.some((p: any) => p.text.includes("ZZ task for Leo")));
   assert.equal(await db.notification.count({ where: { title, slackSentAt: null } }), 0, "both copies marked as forwarded");

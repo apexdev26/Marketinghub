@@ -21,6 +21,7 @@ import {
   PenLine,
   Plug,
   ServerCog,
+  Palette,
   ScanSearch,
   Search,
   Share2,
@@ -59,6 +60,7 @@ export const ICONS: Record<string, LucideIcon> = {
   integrations: Plug,
   activity: Activity,
   system: ServerCog,
+  branding: Palette,
   trend: TrendingUp,
   citations: MapPinned,
 };

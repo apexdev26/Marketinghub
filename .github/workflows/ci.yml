@@ -44,6 +44,8 @@ jobs:
           cat .env | sed 's/ENCRYPTION_KEY=.*/ENCRYPTION_KEY=***/'
       - run: npx prisma migrate deploy
       - run: npm run db:seed
+        env:
+          SEED_FULL: "1" # the four-company fixture the tests rely on
       - run: npm run typecheck
       - run: npm run build
       - name: Start app, test instance and mocks

@@ -83,7 +83,7 @@ export default async function AdsPage({ searchParams }: { searchParams: Promise<
         }
       />
       {acc.lastError && <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Last sync failed: {acc.lastError}</p>}
-      {r.coverage.partial && r.coverage.from && <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Data in MarketingHub starts on {fmtDate(r.coverage.from)} — totals cover only the synced part of this range and no comparison is shown.</p>}
+      {r.coverage.partial && r.coverage.from && <p className="mb-4 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">Synced data starts on {fmtDate(r.coverage.from)} — totals cover only the synced part of this range and no comparison is shown.</p>}
 
       {overview.length > 1 && (
         <Card className="mb-6">

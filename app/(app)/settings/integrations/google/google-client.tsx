@@ -170,7 +170,7 @@ export function SourceActions({ kind, id, manual, connected, canManage, canAdmin
         <ConfirmButton
           className="rounded p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
           title="Unlink and delete stored data?"
-          message="This removes the source and all data synced/imported for it from MarketingHub. Data in Google is not affected."
+          message="This removes the source and all data synced/imported for it from this app. Data in Google is not affected."
           confirmLabel="Unlink"
           onConfirm={async () => {
             await api(`/api/v1/google/sources/${kind}/${id}`, { method: "DELETE" });

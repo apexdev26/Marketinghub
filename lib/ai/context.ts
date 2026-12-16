@@ -162,7 +162,7 @@ export async function performanceData(companyId: string, days: number) {
   const overdue = await db.task.count({ where: { companyId, status: { not: "COMPLETED" }, dueDate: { lt: todayKey() } } });
   return {
     period: { current: `${start.toISOString().slice(0, 10)} → ${end.toISOString().slice(0, 10)}`, previous: `${pStart.toISOString().slice(0, 10)} → ${pEnd.toISOString().slice(0, 10)}` },
-    note: "Numbers are as stored in MarketingHub (API syncs or manual entries). null = no data. Never sum amounts across currencies.",
+    note: "Numbers are as stored in the workspace (API syncs or manual entries). null = no data. Never sum amounts across currencies.",
     ga4: gaC ? { current: gaC, previous: gaP } : "not connected",
     searchConsole: gscC ? { current: gscC, previous: gscP } : "not connected",
     ads: ads.length ? ads.map((a, i) => ({ ...adC[i], previous: { spend: adP[i].spend, clicks: adP[i].clicks, conversions: adP[i].conversions, leads: adP[i].leads } })) : "no ad accounts",

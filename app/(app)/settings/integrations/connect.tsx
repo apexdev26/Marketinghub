@@ -8,9 +8,11 @@ import { Button, Field, Input, Select } from "@/components/ui";
 import { ConfirmButton, Modal, useToast } from "@/components/ui/client";
 import { ApiForm } from "@/components/forms/api-form";
 import type { ProviderDef } from "@/lib/integrations/registry";
+import { presetByKey } from "@/lib/integrations/mail-presets";
 
 export function ConnectButton({ provider, companies, defaultCompanyId }: { provider: ProviderDef; companies: { id: string; name: string }[]; defaultCompanyId?: string }) {
   const [open, setOpen] = useState(false);
+  const [hint, setHint] = useState<string | undefined>();
   return (
     <>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
@@ -48,11 +50,34 @@ export function ConnectButton({ provider, companies, defaultCompanyId }: { provi
                 </Select>
               </Field>
             )}
-            {provider.fields.map((f) => (
-              <Field key={f.key} label={f.label} required={!f.optional}>
-                <Input name={f.key} type={f.secret ? "password" : "text"} placeholder={f.placeholder} autoComplete="off" />
-              </Field>
-            ))}
+            {provider.fields.map((f) =>
+              f.options ? (
+                <Field key={f.key} label={f.label} required={!f.optional} hint={provider.key === "smtp" ? hint : undefined}>
+                  <Select
+                    name={f.key}
+                    defaultValue=""
+                    onChange={(e) => {
+                      const p = presetByKey(e.target.value);
+                      setHint(p?.hint);
+                      if (!p) return;
+                      const form = e.currentTarget.form;
+                      const set = (n: string, v: string) => { const el = form?.elements.namedItem(n) as HTMLInputElement | null; if (el && v) el.value = v; };
+                      set("host", p.host);
+                      set("port", p.port);
+                    }}
+                  >
+                    <option value="">Choose…</option>
+                    {f.options.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : (
+                <Field key={f.key} label={f.label} required={!f.optional}>
+                  <Input name={f.key} type={f.secret ? "password" : "text"} placeholder={f.placeholder} autoComplete="off" />
+                </Field>
+              ),
+            )}
           </div>
         </ApiForm>
       </Modal>

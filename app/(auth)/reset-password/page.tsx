@@ -6,15 +6,25 @@ import { Suspense, useState } from "react";
 import { api, ClientApiError } from "@/lib/client-api";
 import { Button, Field, Input } from "@/components/ui";
 
+function Heading() {
+  const invite = useSearchParams().get("invite") === "1";
+  return (
+    <>
+      <h1 className="text-2xl font-semibold tracking-tight">{invite ? "Welcome! Set your password" : "Choose a new password"}</h1>
+      <p className="mb-8 mt-1 text-sm text-muted">{invite ? "Choose a password to activate your account." : "You'll be signed out of other devices."}</p>
+    </>
+  );
+}
+
 function ResetForm() {
   const token = useSearchParams().get("token") ?? "";
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [error, setError] = useState<string>("");
-  if (!token) return <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">This link is missing its token. Request a new reset email.</p>;
+  if (!token) return <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-800">This link is missing its token. Request a new email (or ask your administrator to resend the invitation).</p>;
   if (state === "done")
     return (
       <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-        Password updated. <Link className="font-medium underline" href="/login">Sign in</Link>
+        Password saved. <Link className="font-medium underline" href="/login">Sign in</Link>
       </div>
     );
   return (
@@ -53,8 +63,9 @@ function ResetForm() {
 export default function ResetPasswordPage() {
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">Choose a new password</h1>
-      <p className="mb-8 mt-1 text-sm text-muted">You&apos;ll be signed out of other devices.</p>
+      <Suspense>
+        <Heading />
+      </Suspense>
       <Suspense>
         <ResetForm />
       </Suspense>

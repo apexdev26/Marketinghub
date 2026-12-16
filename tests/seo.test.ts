@@ -5,7 +5,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 
-const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const BASE = process.env.BASE_URL ?? "http://localhost:3102"; // plain test instance (scripts/start-test-instance.mjs)
 const PASSWORD = process.env.SEED_PASSWORD ?? "Welcome2Hub!";
 const NET = process.env.SKIP_NETWORK !== "1";
 

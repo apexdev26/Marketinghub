@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
 import { UserFormButton } from "@/components/forms/user-form";
 import { UserProfileView } from "@/components/user-profile-view";
-import { UserSecurityActions } from "@/components/forms/user-security-actions";
+import { ResendInvite, UserSecurityActions } from "@/components/forms/user-security-actions";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -40,6 +40,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                 managers={managers}
                 initial={{ ...u, companyIds: u.companyMemberships.map((m) => m.company.id) }}
               />
+              {!u.lastLoginAt && u.isActive && viewer.id !== u.id && <ResendInvite userId={u.id} email={u.email} />}
               {viewer.role === "SUPER_ADMIN" && viewer.id !== u.id && <UserSecurityActions userId={u.id} name={u.fullName} twoFactor={twoFactor} />}
             </>
           )

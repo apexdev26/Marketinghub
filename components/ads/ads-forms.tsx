@@ -110,7 +110,7 @@ export function DeleteAdAccount({ id, name }: { id: string; name: string }) {
     <ConfirmButton
       className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-rose-600 hover:bg-rose-50"
       title={`Remove ${name}?`}
-      message="The account and all campaigns and metrics stored for it are removed from MarketingHub. Nothing changes on the ad platform."
+      message="The account and all campaigns and metrics stored for it are removed from this app. Nothing changes on the ad platform."
       confirmLabel="Remove"
       onConfirm={async () => {
         await api(`/api/v1/ads/accounts/${id}`, { method: "DELETE" });

@@ -35,7 +35,7 @@ export default async function AiPage({ searchParams }: { searchParams: Promise<R
     <>
       <PageHeader
         title="AI Assistant"
-        description="Drafts for SEO, AEO, content, competitor and reporting work — built only from your data in MarketingHub. Every output is reviewed and approved before it's published or implemented."
+        description="Drafts for SEO, AEO, content, competitor and reporting work — built only from your data in this workspace. Every output is reviewed and approved before it's published or implemented."
         actions={<ParamSelect name="companyId" value={companyId} label="Company" options={companies.map((c) => ({ value: c.id, label: c.name }))} />}
       />
       {!providers.length && (

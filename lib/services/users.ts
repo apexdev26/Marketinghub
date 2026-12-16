@@ -6,12 +6,12 @@ import { db } from "@/lib/db";
 import type { SessionUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { getScope, projectWhere } from "@/lib/auth/scope";
-import { forbidden, notFound } from "@/lib/errors";
+import { badRequest, forbidden, notFound } from "@/lib/errors";
 import { hashPassword } from "@/lib/auth/password";
 import { randomToken } from "@/lib/crypto";
 import { ROLES, type userSchema } from "@/lib/validation";
 import { audit, diff } from "./audit";
-import { sendPasswordResetEmail } from "./auth-flows";
+import { sendInvitationEmail } from "./auth-flows";
 
 export const publicUserSelect = {
   id: true,
@@ -130,8 +130,8 @@ export async function createUser(actor: SessionUser, input: UserInput) {
       companyMemberships: { create: companyIds.map((companyId) => ({ companyId })) },
     },
   });
-  // No password given → email an invitation (password-set link).
-  if (invite) await sendPasswordResetEmail(u);
+  // No password given → email an invitation (set-your-password link, valid 72 h).
+  if (invite) await sendInvitationEmail(u, actor);
   await audit({ userId: actor.id, action: "user.create", entityType: "User", entityId: u.id, summary: `Created user ${u.fullName} (${u.role})`, after: { ...data, companyIds } });
   return u;
 }
@@ -166,4 +166,16 @@ export async function updateUser(actor: SessionUser, id: string, input: Partial<
   if (password) d.after.password = "[changed]";
   if (d.changed) await audit({ userId: actor.id, action: "user.update", entityType: "User", entityId: id, summary: `Updated user ${updated.fullName}`, before: d.before, after: d.after });
   return updated;
+}
+
+/** Send the invitation again (a new 72-hour link) to someone who hasn't signed in yet. */
+export async function resendInvitation(actor: SessionUser, id: string) {
+  if (!can(actor.role, "user.manage")) throw forbidden();
+  const u = await db.user.findUnique({ where: { id } });
+  if (!u) throw notFound("User");
+  if (u.lastLoginAt) throw badRequest("This person has already signed in — they can use “Forgot password” instead");
+  if (!u.isActive) throw badRequest("Activate the user first");
+  await sendInvitationEmail(u, actor);
+  await audit({ userId: actor.id, action: "user.invite_resend", entityType: "User", entityId: u.id, summary: `Re-sent the invitation to ${u.fullName}` });
+  return { ok: true };
 }

@@ -54,6 +54,7 @@ export const NAV: NavSection[] = [
       { label: "Team", href: "/users", icon: "users" },
       { label: "Integrations", href: "/settings/integrations", icon: "integrations", roles: ["SUPER_ADMIN", "MANAGER"] },
       { label: "Activity Log", href: "/activity", icon: "activity" },
+      { label: "Branding", href: "/settings/branding", icon: "branding", roles: ["SUPER_ADMIN"] },
       { label: "System Status", href: "/settings/system", icon: "system", roles: ["SUPER_ADMIN"] },
     ],
   },

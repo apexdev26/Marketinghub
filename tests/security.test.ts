@@ -23,8 +23,10 @@ for (const line of readFileSync(".env", "utf8").split(/\r?\n/)) {
   const m = line.match(/^([A-Z_]+)="?(.*?)"?$/);
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
 }
+// Tests run against the separate test database (TEST_DATABASE_URL), like the :3101 test instance — never the demo data.
+if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 const db = new PrismaClient();
-const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const BASE = process.env.BASE_URL ?? "http://localhost:3102"; // plain test instance (scripts/start-test-instance.mjs)
 const PASSWORD = process.env.SEED_PASSWORD ?? "Welcome2Hub!";
 
 // ── helpers ──
@@ -72,7 +74,8 @@ const ROUTES = walk("app/api", "route.ts").map((f) => {
   const tpl = "/" + path.relative("app", path.dirname(f)).split(path.sep).join("/");
   return { tpl, url: fill(tpl), methods };
 });
-const PUBLIC = (u: string) => u === "/api/health" || u.startsWith("/api/cron/") || u.startsWith("/api/v1/auth/");
+// Branding (name, footer, logo) is readable without signing in; changing it is tested in tests/branding.test.ts.
+const PUBLIC = (u: string) => u === "/api/health" || u.startsWith("/api/cron/") || u.startsWith("/api/v1/auth/") || u.startsWith("/api/v1/branding");
 const PRIVATE_ROUTES = ROUTES.filter((r) => !PUBLIC(r.tpl));
 const PAGES = walk("app", "page.tsx")
   .map((f) => "/" + path.relative("app", path.dirname(f)).split(path.sep).filter((s) => !/^\(.*\)$/.test(s)).join("/"))
@@ -256,7 +259,7 @@ test("two-factor sign-in: setup, TOTP, replay protection, recovery codes, attemp
   const setup = await req("/api/v1/me/security?action=2fa-setup", { method: "POST", cookie: c1, body: JSON.stringify({ password: zz.password }) });
   assert.equal(setup.status, 200, setup.text);
   const secret: string = setup.json.secret;
-  assert.match(setup.json.otpauthUrl, /^otpauth:\/\/totp\/MarketingHub:.+\?secret=[A-Z2-7]+&issuer=MarketingHub/);
+  assert.match(setup.json.otpauthUrl, /^otpauth:\/\/totp\/[^:]+:.+\?secret=[A-Z2-7]+&issuer=[^&]+/, "issuer = the product name from Branding");
   assert.match(setup.json.qrSvg, /^<svg/);
   const stored = (await db.user.findUnique({ where: { id: zz.id } }))!;
   assert.ok(stored.twoFactorSecret && !stored.twoFactorSecret.includes(secret), "secret stored encrypted");

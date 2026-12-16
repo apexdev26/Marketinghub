@@ -144,7 +144,7 @@ export function MetaDisconnectButton({ integrationId, label }: { integrationId: 
     <ConfirmButton
       className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-rose-600 hover:bg-rose-50"
       title={`Disconnect ${label}?`}
-      message="MarketingHub's access is revoked at Meta (unless the same login still backs another connection) and the token is deleted. Linked pages / ad accounts stop syncing and scheduled posts can't publish; history is kept."
+      message="This app's access is revoked at Meta (unless the same login still backs another connection) and the token is deleted. Linked pages / ad accounts stop syncing and scheduled posts can't publish; history is kept."
       confirmLabel="Disconnect"
       onConfirm={async () => {
         await api(`/api/v1/meta/connections/${integrationId}/disconnect`, { method: "POST" });

@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { UserRole } from "@prisma/client";
 import { cn } from "@/lib/utils";
 import { NAV } from "./nav";
 import { ICONS } from "./icons";
 
-export function Sidebar({ role, open, onClose }: { role: UserRole; open: boolean; onClose: () => void }) {
+export function Sidebar({ role, open, onClose, brand }: { role: UserRole; open: boolean; onClose: () => void; brand: { appName: string; logoUrl: string } }) {
   const pathname = usePathname();
   return (
     <>
@@ -20,11 +20,10 @@ export function Sidebar({ role, open, onClose }: { role: UserRole; open: boolean
         )}
       >
         <div className="flex h-14 items-center justify-between border-b border-line px-5">
-          <Link href="/dashboard" className="flex items-center gap-2 font-semibold text-ink">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-brand-600 text-white">
-              <BarChart3 className="size-4" />
-            </span>
-            MarketingHub
+          <Link href="/dashboard" className="flex min-w-0 items-center gap-2 font-semibold text-ink" title={brand.appName}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={brand.logoUrl} alt="" className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-line" />
+            <span className="truncate">{brand.appName}</span>
           </Link>
           <button className="rounded p-1 text-slate-500 lg:hidden" onClick={onClose} aria-label="Close menu">
             <X className="size-4" />

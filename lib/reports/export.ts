@@ -4,19 +4,22 @@ import Papa from "papaparse";
 import PDFDocument from "pdfkit";
 import type { ReportData, Table } from "./catalogue";
 import { fmtChange, fmtValue } from "./format";
+import { DEFAULT_BRANDING, footerLine, getBranding } from "@/lib/branding";
 
 export type ExportFormat = "pdf" | "xlsx" | "csv";
 type Rep = { title: string; data: unknown; aiSummary: string | null };
+type Brand = { appName: string; footer: string };
+const DEFAULT_BRAND: Brand = { appName: DEFAULT_BRANDING.appName, footer: footerLine(DEFAULT_BRANDING) };
 
 const safeName = (s: string) => s.replace(/[^\w.-]+/g, "-").replace(/-+/g, "-").slice(0, 80);
 export const exportFileName = (r: Rep, f: ExportFormat) => `${safeName(r.title)}.${f}`;
 const csvSafe = (v: unknown) => (typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v); // CSV/Excel formula injection
 
 // ── Excel ──
-export async function toXlsx(r: Rep) {
+export async function toXlsx(r: Rep, brand: Brand = DEFAULT_BRAND) {
   const d = r.data as ReportData;
   const wb = new ExcelJS.Workbook();
-  wb.creator = "MarketingHub";
+  wb.creator = brand.appName;
   const sum = wb.addWorksheet("Summary");
   sum.addRow([r.title]).font = { bold: true, size: 14 };
   sum.addRow([`${d.scope.label} · ${d.period.label} (${d.period.start} – ${d.period.end}) · compared with ${d.period.prevStart} – ${d.period.prevEnd}`]);
@@ -71,9 +74,9 @@ const pdfText = (s: unknown) =>
     .replace(/−/g, "-")
     .replace(/[^\x20-\x7E\xA0-\xFF\n]/g, (c) => (WINANSI_EXTRA.includes(c) ? c : "?"));
 
-export function toPdf(r: Rep): Promise<Buffer> {
+export function toPdf(r: Rep, brand: Brand = DEFAULT_BRAND): Promise<Buffer> {
   const d = r.data as ReportData;
-  const doc = new PDFDocument({ size: "A4", margin: 40, info: { Title: pdfText(r.title), Author: "MarketingHub" } });
+  const doc = new PDFDocument({ size: "A4", margin: 40, info: { Title: pdfText(r.title), Author: pdfText(brand.appName) } });
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((res) => doc.on("end", () => res(Buffer.concat(chunks))));
@@ -81,9 +84,9 @@ export function toPdf(r: Rep): Promise<Buffer> {
   const ensure = (h: number) => {
     if (doc.y + h > doc.page.height - 50) doc.addPage();
   };
-  const brand = "#4f46e5";
+  const accent = "#4f46e5";
 
-  doc.fillColor(brand).fontSize(9).text("MARKETINGHUB REPORT");
+  doc.fillColor(accent).fontSize(9).text(pdfText(`${brand.appName.toUpperCase()} REPORT`));
   doc.moveDown(0.3).fillColor("#0f172a").font("Helvetica-Bold").fontSize(17).text(pdfText(r.title), { width: W });
   doc.moveDown(0.3).font("Helvetica").fontSize(9).fillColor("#475569").text(pdfText(`${d.scope.label} · ${d.period.label}: ${d.period.start} to ${d.period.end} · compared with ${d.period.prevStart} to ${d.period.prevEnd} · generated ${d.generatedAt.slice(0, 16).replace("T", " ")} UTC`), { width: W });
   doc.moveDown(0.8);
@@ -142,7 +145,7 @@ export function toPdf(r: Rep): Promise<Buffer> {
       const bw = Math.max(2, Math.min(28, W / vals.length - 2));
       vals.forEach((v, i) => {
         const bh = (v / max) * h;
-        doc.rect(40 + i * (bw + 2), top + h - bh, bw, bh).fill(brand);
+        doc.rect(40 + i * (bw + 2), top + h - bh, bw, bh).fill(accent);
       });
       doc.fillColor("#64748b").font("Helvetica").fontSize(6.5).text(pdfText(String(ch.points[0].x)), 40, top + h + 3).text(pdfText(String(ch.points[ch.points.length - 1].x)), 40, top + h + 3, { width: W, align: "right" });
       doc.text(`max ${fmtValue(max)}`, 40, top - 2, { width: W, align: "right" });
@@ -153,7 +156,7 @@ export function toPdf(r: Rep): Promise<Buffer> {
     for (const note of s.notes) doc.font("Helvetica-Oblique").fontSize(7.5).fillColor("#64748b").text(pdfText(note), 40, doc.y, { width: W });
     doc.moveDown(0.8);
   }
-  doc.font("Helvetica").fontSize(7).fillColor("#94a3b8").text("Numbers come from connected APIs or manual entries as labelled; nothing is estimated by MarketingHub. Third-party traffic figures are provider estimates.", 40, doc.y, { width: W });
+  doc.font("Helvetica").fontSize(7).fillColor("#94a3b8").text(pdfText(`Numbers come from connected APIs or manual entries as labelled; nothing is estimated by ${brand.appName}. Third-party traffic figures are provider estimates. ${brand.footer}`), 40, doc.y, { width: W });
   doc.end();
   return done;
 }
@@ -185,7 +188,9 @@ function pdfTable(doc: PDFKit.PDFDocument, t: Table, W: number, ensure: (h: numb
 }
 
 export async function renderExport(r: Rep, f: ExportFormat): Promise<{ body: Buffer | string; type: string; name: string }> {
-  if (f === "xlsx") return { body: await toXlsx(r), type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name: exportFileName(r, f) };
+  const b = await getBranding();
+  const brand: Brand = { appName: b.appName, footer: footerLine(b) };
+  if (f === "xlsx") return { body: await toXlsx(r, brand), type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name: exportFileName(r, f) };
   if (f === "csv") return { body: toCsv(r), type: "text/csv; charset=utf-8", name: exportFileName(r, f) };
-  return { body: await toPdf(r), type: "application/pdf", name: exportFileName(r, f) };
+  return { body: await toPdf(r, brand), type: "application/pdf", name: exportFileName(r, f) };
 }
